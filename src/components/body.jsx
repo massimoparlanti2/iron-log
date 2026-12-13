@@ -857,7 +857,8 @@ function FisicoScreen({C,S,bwEntries,setBwEntries,nutrEntries,setNutrEntries,act
 
   const addWeight=()=>{
     if(!wVal)return;
-    const e={date:weightDate,w:parseFloat(wVal),fat:parseFloat(fatVal)||null,lean:parseFloat(leanVal)||null,bmi:bmi(parseFloat(wVal),parseInt(height))};
+    const prev=bwEntries.find(x=>x.date===weightDate)||{};
+    const e={...prev,date:weightDate,w:parseFloat(wVal),fat:parseFloat(fatVal)||null,lean:parseFloat(leanVal)||null,bmi:bmi(parseFloat(wVal),parseInt(height))};
     const updated=[...bwEntries.filter(x=>x.date!==weightDate),e].sort((a,b)=>a.date.localeCompare(b.date));
     setBwEntries(updated);setWVal("");setFatVal("");setLeanVal("");
   };

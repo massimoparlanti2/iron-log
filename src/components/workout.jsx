@@ -219,12 +219,22 @@ function WeekGroup({weekKey,weekSessions,program,actEntries,onDeleteSession,onEd
 }
 
 // ── REST TIMER (sticky banner when running) ──
-function RestTimer({C,S,sticky}){
+function RestTimer({C,S,sticky,trigger}){
   const PRESETS=[60,90,120,180];
   const [secs,setSecs]=useState(null);const [running,setRunning]=useState(false);const [total,setTotal]=useState(90);
   const ref=useRef(null);
   const beep=()=>{try{const ctx=new(window.AudioContext||window.webkitAudioContext)();[0,150,300].forEach(d=>{const o=ctx.createOscillator(),g=ctx.createGain();o.connect(g);g.connect(ctx.destination);o.frequency.value=880;g.gain.setValueAtTime(0.3,ctx.currentTime+d/1000);g.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+d/1000+0.2);o.start(ctx.currentTime+d/1000);o.stop(ctx.currentTime+d/1000+0.25);});}catch(_){}};
-  const start=(t)=>{clearInterval(ref.current);setTotal(t);setSecs(t);setRunning(true);ref.current=setInterval(()=>setSecs(s=>{if(s<=1){clearInterval(ref.current);setRunning(false);beep();return 0;}return s-1;}),1000);};
+  // Basato sull'orario di fine: resta preciso anche se lo schermo si spegne
+  const start=(t)=>{
+    clearInterval(ref.current);setTotal(t);setSecs(t);setRunning(true);
+    const endAt=Date.now()+t*1000;
+    ref.current=setInterval(()=>{
+      const left=Math.max(0,Math.round((endAt-Date.now())/1000));
+      setSecs(left);
+      if(left<=0){clearInterval(ref.current);setRunning(false);beep();try{navigator.vibrate&&navigator.vibrate([300,150,300]);}catch(_){}}
+    },250);
+  };
+  useEffect(()=>{if(trigger?.secs)start(trigger.secs);},[trigger?.id]);
   const stop=()=>{clearInterval(ref.current);setRunning(false);setSecs(null);};
   useEffect(()=>()=>clearInterval(ref.current),[]);
   const pct=secs!=null?secs/total:0,r=20,circ=2*Math.PI*r;

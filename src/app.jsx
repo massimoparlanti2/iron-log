@@ -25,8 +25,9 @@ function GymTracker(){
   const [workoutTab,setWorkoutTab]=useState("oggi");
   const [historyTab,setHistoryTab]=useState("progressi");
   const [viewProgramId,setViewProgramId]=useState(null);
-  const [plan]=useState(()=>loadPlan());
+  const [plan,setPlan]=useState(()=>loadPlan());
   const [openEx,setOpenEx]=useState({});
+  const [restTrigger,setRestTrigger]=useState(null);
   const sessionsRef=useRef([]);
 
   const updateSessions=(val)=>{sessionsRef.current=val;setSessions(val);};
@@ -127,6 +128,19 @@ function GymTracker(){
     if(activeProgramId&&!viewProgramId)setViewProgramId(activeProgramId);
     else if(viewProgramId&&programs.length&&!programs.some(p=>p.id===viewProgramId))setViewProgramId(activeProgramId);
   },[activeProgramId,programs.length,viewProgramId]);
+
+  // Allenamento in corso: salvato a ogni modifica, così non si perde se l'app si chiude
+  useEffect(()=>{
+    if((view==="log"||view==="finish")&&activeDay!==null&&program){
+      db(DRAFT_KEY,{programId:program.id,activeDay,logData,workoutStart,date:todayISO(),savedAt:Date.now()});
+    }
+  },[view,logData,activeDay,workoutStart]);
+  const clearDraft=()=>{try{localStorage.removeItem(DRAFT_KEY);}catch(_){}};
+  const resumeDraft=(d)=>{
+    const idx=program?.id===d.programId?d.activeDay:null;
+    if(idx===null||!program.days[idx]){clearDraft();return;}
+    setActiveDay(idx);setLogData(d.logData||{});setWorkoutStart(d.workoutStart||Date.now());setOpenEx({});setView("log");
+  };
 
   const toggleTheme=()=>{
     const modes=Object.keys(THEME_MODES);
@@ -244,6 +258,8 @@ function GymTracker(){
       themePrefs,
       localData:readIronLogStorage()
     };
+    db(LAST_BACKUP_KEY,todayISO());
+    payload.localData[LAST_BACKUP_KEY]=todayISO();
     dl(JSON.stringify(payload,null,2),`ironlog_backup_${todayISO()}.json`,"application/json");
     notify("Backup completo esportato ✓");
   };
@@ -254,8 +270,8 @@ function GymTracker(){
     notify("CSV allenamenti esportato ✓");
   };
   const exportBodyCSV=()=>{
-    let csv=csvRow("data","peso_kg","grasso_%","massa_magra_kg","bmi");
-    bwEntries.forEach(e=>{csv+=csvRow(e.date,e.w,e.fat??'',e.lean??'',e.bmi??'');});
+    let csv=csvRow("data","peso_kg","grasso_%","massa_magra_kg","bmi","vita_cm");
+    bwEntries.forEach(e=>{csv+=csvRow(e.date,e.w,e.fat??'',e.lean??'',e.bmi??'',e.waist??'');});
     dl(csv,`ironlog_corpo_${todayISO()}.csv`,"text/csv;charset=utf-8");
     notify("CSV corporeo esportato ✓");
   };
@@ -318,7 +334,7 @@ function GymTracker(){
     const prevRec=getRecords(sessionsRef.current.slice(0,-1));
     exercises.forEach(e=>{if(e.weight>0&&prevRec[e.name]&&e.weight>prevRec[e.name].weight){setNewPR({name:e.name,weight:e.weight});setTimeout(()=>setNewPR(null),3500);}});
     updateSessions(updated);
-    setActiveDay(null);setLogData({});setWorkoutStart(null);
+    setActiveDay(null);setLogData({});setWorkoutStart(null);clearDraft();
     notify("Allenamento salvato! 🔥");setView("oggi");
   };
 
@@ -410,11 +426,11 @@ function GymTracker(){
           <div style={{minWidth:0}}><h1 style={{...S.logo,color:dayCol,fontSize:16}}>{day.name}</h1><p style={{margin:0,fontSize:9,color:C.text3}}>{doneCount}/{total} fatti{skipCount?` · ${skipCount} saltati`:""}</p></div>
           <div style={{display:"flex",gap:10,alignItems:"center"}}>
             {workoutStart&&<WorkoutClock startTime={workoutStart} C={C}/>}
-            <button style={S.btn("ghost")} onClick={()=>{if(window.confirm("Uscire dall'allenamento? I dati inseriti andranno persi.")){setActiveDay(null);setWorkoutStart(null);setView("oggi");}}}>✕</button>
+            <button style={S.btn("ghost")} onClick={()=>{if(window.confirm("Uscire dall'allenamento? I dati inseriti andranno persi.")){clearDraft();setActiveDay(null);setWorkoutStart(null);setView("oggi");}}}>✕</button>
           </div>
         </header>
         <div style={{height:4,background:C.bg4}}><div style={{height:"100%",width:`${total?((doneCount+skipCount)/total)*100:0}%`,background:dayCol,transition:"width 0.4s"}}/></div>
-        <RestTimer C={C} S={S} sticky={true}/>
+        <RestTimer C={C} S={S} sticky={true} trigger={restTrigger}/>
         <div style={S.wrap}>
           {day.exercises.map((ex,i)=>{
             const sg=getSmartSuggestion(ex,sessions,day.name);
@@ -431,7 +447,7 @@ function GymTracker(){
             if(collapsed)return(
               <div key={i} onClick={()=>setOpenEx(o=>({...o,[ex.name]:true}))} style={{...S.card,padding:"10px 14px",display:"flex",justifyContent:"space-between",alignItems:"center",cursor:"pointer",opacity:cur._skip?0.5:1,borderLeft:`3px solid ${cur._skip?C.border2:"#10b981"}`}}>
                 <span style={{fontSize:13,fontWeight:700,color:C.text}}>{cur._skip?"⏭":"✅"} {ex.name}</span>
-                <span style={{fontSize:12,fontWeight:800,color:cur._skip?C.text3:"#10b981"}}>{cur._skip?"saltato":`${sets}×${curR} @ ${curW}kg`}{isNewPR?" 🏆":""}</span>
+                <span style={{fontSize:12,fontWeight:800,color:cur._skip?C.text3:"#10b981"}}>{cur._skip?"saltato":`${cur.setReps&&new Set(cur.setReps.map(String)).size>1?cur.setReps.join("/"):`${sets}×${curR}`} @ ${curW}kg`}{isNewPR?" 🏆":""}</span>
               </div>
             );
             return(
@@ -466,14 +482,49 @@ function GymTracker(){
                     <div key={key}>
                       <label style={{...S.lbl,textAlign:"center"}}>{lab}</label>
                       <div style={{display:"flex",gap:4,alignItems:"center"}}>
-                        <button style={stepBtn} onClick={()=>setEx(ex.name,{[key]:String(Math.max(0,round2(num(val)-inc))),_touched:true})}>−</button>
+                        <button style={stepBtn} onClick={()=>{const v=Math.max(0,round2(num(val)-inc));setEx(ex.name,{[key]:String(v),_touched:true,...(key==="reps"?{setReps:Array.from({length:sets},(_,k)=>cur.setDone?.[k]?(cur.setReps?.[k]??v):v)}:{})});}}>−</button>
                         <input type="number" inputMode={mode} value={val??""} placeholder={key==="weight"?String(sg?.nw??0):String(sg?.nr??ex.minReps)}
-                          onChange={e=>setEx(ex.name,{[key]:e.target.value,_touched:true})}
+                          onChange={e=>setEx(ex.name,{[key]:e.target.value,_touched:true,...(key==="reps"?{setReps:Array.from({length:sets},(_,k)=>cur.setDone?.[k]?(cur.setReps?.[k]??e.target.value):e.target.value)}:{})})}
                           style={{...S.inp,padding:"10px 2px",fontSize:20,fontWeight:900,textAlign:"center",minWidth:0,borderColor:key==="weight"&&isNewPR?"#f59e0b":C.border2}}/>
-                        <button style={stepBtn} onClick={()=>setEx(ex.name,{[key]:String(round2(num(val)+inc)),_touched:true})}>+</button>
+                        <button style={stepBtn} onClick={()=>{const v=round2(num(val)+inc);setEx(ex.name,{[key]:String(v),_touched:true,...(key==="reps"?{setReps:Array.from({length:sets},(_,k)=>cur.setDone?.[k]?(cur.setReps?.[k]??v):v)}:{})});}}>+</button>
                       </div>
                     </div>
                   ))}
+                </div>
+                {/* Serie una per una */}
+                <div style={{background:C.bg3,borderRadius:10,padding:"6px 8px",marginBottom:10}}>
+                  {Array.from({length:sets},(_,si)=>{
+                    const defR=cur.reps??(sg?.nr??ex.minReps);
+                    const r=cur.setReps?.[si]??defR;
+                    const isDone=!!cur.setDone?.[si];
+                    const setRep=(v)=>{const arr=Array.from({length:sets},(_,k)=>cur.setReps?.[k]??defR);arr[si]=v;setEx(ex.name,{setReps:arr,_touched:true});};
+                    return(
+                      <div key={si} style={{display:"flex",alignItems:"center",gap:8,padding:"4px 0",borderTop:si?`1px solid ${C.border}`:"none"}}>
+                        <span style={{fontSize:10,color:C.text3,width:46,flexShrink:0}}>Serie {si+1}</span>
+                        <span style={{fontSize:11,color:C.text2,width:52,flexShrink:0}}>{cur.weight??sg?.nw??0} kg</span>
+                        <button onClick={()=>setRep(Math.max(0,(parseInt(r)||0)-1))} style={{background:"none",border:"none",color:C.text2,fontSize:18,padding:"0 6px",cursor:"pointer"}}>−</button>
+                        <span style={{fontSize:15,fontWeight:900,color:isDone?"#10b981":C.text,minWidth:26,textAlign:"center"}}>{r}</span>
+                        <button onClick={()=>setRep((parseInt(r)||0)+1)} style={{background:"none",border:"none",color:C.text2,fontSize:18,padding:"0 6px",cursor:"pointer"}}>+</button>
+                        <span style={{fontSize:9,color:C.text4,flex:1}}>rip</span>
+                        <button aria-label={`Serie ${si+1} fatta`} onClick={()=>{
+                          const done=Array.from({length:sets},(_,k)=>!!cur.setDone?.[k]);done[si]=!done[si];
+                          const reps=Array.from({length:sets},(_,k)=>cur.setReps?.[k]??defR);
+                          const all=done.every(Boolean);
+                          const patch={setDone:done,setReps:reps,_touched:true};
+                          if(cur.weight==null&&sg)patch.weight=String(sg.nw);
+                          if(cur.reps==null)patch.reps=String(defR);
+                          if(all){patch._done=true;patch._skip=false;}
+                          setEx(ex.name,patch);
+                          if(done[si]){
+                            const remaining=day.exercises.filter(e=>e.name!==ex.name&&!logData[e.name]?._done&&!logData[e.name]?._skip).length;
+                            if(!all||remaining>0)setRestTrigger({secs:isCompound(ex)?150:90,id:Date.now()});
+                            if(all)setOpenEx(o=>({...o,[ex.name]:false}));
+                          }
+                        }} style={{width:38,height:34,borderRadius:8,cursor:"pointer",fontSize:15,fontWeight:900,fontFamily:"inherit",
+                          border:`1.5px solid ${isDone?"#10b981":C.border2}`,background:isDone?"#10b981":"transparent",color:isDone?"#fff":C.text3}}>✓</button>
+                      </div>
+                    );
+                  })}
                 </div>
                 <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:10}}>
                   <span style={{fontSize:9,color:C.text3,flexShrink:0}}>Fatica</span>
@@ -487,11 +538,13 @@ function GymTracker(){
                 <div style={{display:"grid",gridTemplateColumns:"1fr 3fr",gap:8}}>
                   <button style={{...S.btn("ghost"),padding:12,fontSize:10}} onClick={()=>{setEx(ex.name,{_skip:true,_done:false});setOpenEx(o=>({...o,[ex.name]:false}));}}>SALTA</button>
                   <button style={{...S.btn("red"),padding:12,fontSize:12,background:"#10b981"}} onClick={()=>{
-                    const patch={_done:true,_skip:false};
+                    const patch={_done:true,_skip:false,setDone:Array.from({length:sets},()=>true)};
                     if(cur.weight==null&&sg)patch.weight=String(sg.nw);
                     if(cur.reps==null)patch.reps=String(sg?.nr??ex.minReps);
                     setEx(ex.name,patch);setOpenEx(o=>({...o,[ex.name]:false}));
-                  }}>✓ FATTO</button>
+                    const remaining=day.exercises.filter(e=>e.name!==ex.name&&!logData[e.name]?._done&&!logData[e.name]?._skip).length;
+                    if(remaining>0)setRestTrigger({secs:isCompound(ex)?150:90,id:Date.now()});
+                  }}>✓ TUTTE FATTE</button>
                 </div>
               </div>
             );
@@ -499,11 +552,11 @@ function GymTracker(){
           <button style={{...S.btn("red"),width:"100%",padding:16,fontSize:13,letterSpacing:2,marginTop:4,background:doneCount+skipCount>=total?"linear-gradient(135deg,#ef4444,#dc2626)":C.acc}} onClick={finish}>
             🏁 TERMINA ALLENAMENTO
           </button>
-          <p style={{margin:"8px 0 0",fontSize:9,color:C.text4,textAlign:"center"}}>La fatica è facoltativa: se non la segni conta come "giusto".</p>
+          <p style={{margin:"8px 0 0",fontSize:9,color:C.text4,textAlign:"center"}}>Spunta ogni serie: il recupero parte da solo. La fatica è facoltativa.</p>
         </div>
         <TabBar view="log" setView={(v)=>{
           if(v!=="log"&&v!=="finish"){
-            if(window.confirm("⚠️ Allenamento in corso!\n\nSe esci perdi tutti i dati inseriti.\nSei sicuro?"))setView(v);
+            setView(v); // la bozza resta salvata: la riprendi da OGGI
           }else setView(v);
         }} C={C}/>
       </div>
@@ -584,6 +637,7 @@ function GymTracker(){
           {/* ── PROGRESSI ── */}
           {htab==="progressi"&&(
             <div className="fade-up">
+              <MuscleVolumeCard program={program} sessions={sessions} C={C} S={S}/>
               <StrengthGoalsCard plan={plan} sessions={sessions} C={C} S={S}/>
               <PRHallOfFame sessions={sessions} program={program} C={C} S={S}/>
               <h2 style={{...S.h2,marginTop:12}}>PROGRESSIONE</h2>
@@ -650,6 +704,10 @@ function GymTracker(){
             bwEntries={bwEntries} setBwEntries={(v)=>{setBwEntries(v);db(BW_KEY,v);}}
             actEntries={actEntries} setActEntries={(v)=>{setActEntries(v);db(ACT_KEY,v);}}
             onStartWorkout={startWorkout} notify={notify}
+            draft={(()=>{const d=db(DRAFT_KEY);return d&&program&&d.programId===program.id&&program.days[d.activeDay]?{...d,dayName:program.days[d.activeDay].name}:null;})()}
+            onResume={resumeDraft} onDiscard={()=>{clearDraft();notify("Bozza eliminata","#ef4444");}}
+            onExport={exportAllJSON}
+            onPlanChange={(p)=>{setPlan(p);savePlan(p);}}
             weekNode={<WeekSummary sessions={sessions} setSessions={(v)=>{updateSessions(v);db(SESS_KEY,v);}} nutrEntries={nutrEntries} setNutrEntries={(v)=>{setNutrEntries(v);db(NUTR_KEY,v);}} actEntries={actEntries} setActEntries={(v)=>{setActEntries(v);db(ACT_KEY,v);}} tdeeEntries={tdeeEntries} setTdeeEntries={(v)=>{setTdeeEntries(v);db(TDEE_KEY,v);}} program={program} C={C} S={S}/>}
           />
         </div>

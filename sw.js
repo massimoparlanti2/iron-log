@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ironlog-v6';
+const CACHE_NAME = 'ironlog-v8';
 const APP_SHELL = [
   './',
   './index.html',
@@ -19,6 +19,7 @@ const APP_SHELL = [
   './src/components/week-summary.jsx',
   './src/components/advanced-analysis.jsx',
   './src/components/workout-flow.jsx',
+  './src/components/plan-editor.jsx',
   './src/components/today.jsx',
   './src/app.jsx',
   'https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js',

@@ -784,7 +784,7 @@ function formatShareExercise(e){
   const sets=e.sets||1;
   const reps=e.reps||0;
   const load=e.weight>0?`${e.weight}kg`:"BW";
-  const setText=sets>1?`${sets}x${reps}`:`${reps} rep`;
+  const setText=Array.isArray(e.setReps)&&e.setReps.length?e.setReps.join("/"):sets>1?`${sets}x${reps}`:`${reps} rep`;
   return `${e.name}: ${setText} @ ${load}`;
 }
 
@@ -859,7 +859,7 @@ function localISO(input=new Date()){
 }
 function todayISO(){return localISO(new Date());}
 function fmtDur(m){if(!m)return"—";const h=Math.floor(m/60),r=m%60;return h?`${h}h ${r}m`:`${m}min`;}
-function sessionVol(s){return s.exercises.reduce((t,e)=>t+(e.sets||1)*e.reps*e.weight,0);}
+function sessionVol(s){return s.exercises.reduce((t,e)=>t+(Array.isArray(e.setReps)?e.setReps.reduce((a,r)=>a+r,0):(e.sets||1)*e.reps)*e.weight,0);}
 function oneRM(w,r){return r<=1?w:Math.round(w*(1+r/30));}
 function bmi(kg,cm){return cm>0?Math.round(kg/(cm/100)**2*10)/10:0;}
 function getRecords(sessions){
