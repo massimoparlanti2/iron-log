@@ -35,24 +35,27 @@ function Chip({on,icon,label,sub,onClick,C,col="#ef4444"}){
   );
 }
 
-function TodayScreen({C,S,plan,program,sessions,nutrEntries,setNutrEntries,tdeeEntries,bwEntries,setBwEntries,actEntries,setActEntries,onStartWorkout,notify,weekNode}){
+function TodayScreen({C,S,plan,program,sessions,nutrEntries,setNutrEntries,tdeeEntries,bwEntries,setBwEntries,actEntries,setActEntries,onStartWorkout,notify,weekNode,draft,onResume,onDiscard,onExport,onPlanChange}){
   const today=todayISO();
   const [date,setDate]=useState(today);
   const [,force]=useState(0);
   const refresh=()=>force(x=>x+1);
   const isToday=date===today;
   const n=nutrEntries[date]||null;
-  const [kcal,setKcal]=useState(n?.kcal||"");
-  const [prot,setProt]=useState(n?.prot||"");
-  const [carb,setCarb]=useState(n?.carb||"");
-  const [fat,setFat]=useState(n?.fat||"");
+  const [kcal,setKcal]=useState("");
+  const [prot,setProt]=useState("");
+  const [carb,setCarb]=useState("");
+  const [fat,setFat]=useState("");
+  const nutrModeRef=useRef("pasto");
   const bwToday=bwEntries.find(e=>e.date===date);
   const [w,setW]=useState(bwToday?.w||"");
   const [reportMsg,setReportMsg]=useState("");
   const [showWeek,setShowWeek]=useState(false);
+  const [nMode,setNMode]=useState("pasto");
+  const [meals,setMeals]=useState(()=>loadMeals());
 
   useEffect(()=>{
-    const x=nutrEntries[date];
+    const x=nutrModeRef.current==="totale"?nutrEntries[date]:null;
     setKcal(x?.kcal||"");setProt(x?.prot||"");setCarb(x?.carb||"");setFat(x?.fat||"");
     setW(bwEntries.find(e=>e.date===date)?.w||"");
   },[date]);
@@ -82,6 +85,32 @@ function TodayScreen({C,S,plan,program,sessions,nutrEntries,setNutrEntries,tdeeE
     notify("Nutrizione salvata ✓");
   };
   const eaten=n?.kcal||0, eatenP=n?.prot||0;
+  const addToDay=(m,label)=>{
+    const base=nutrEntries[date]||{kcal:0,prot:0,carb:0,fat:0};
+    const next={kcal:(base.kcal||0)+(m.kcal||0),prot:(base.prot||0)+(m.prot||0),carb:(base.carb||0)+(m.carb||0),fat:(base.fat||0)+(m.fat||0)};
+    setNutrEntries({...nutrEntries,[date]:next});
+    notify(`+${m.kcal} kcal${label?` · ${label}`:""} ✓`);
+  };
+  const addMealFromInputs=()=>{
+    const k=parseInt(kcal)||macroKcal;
+    if(!k){notify("Inserisci le kcal del pasto","#ef4444");return;}
+    addToDay({kcal:k,prot:p,carb:c,fat:f});
+    setKcal("");setProt("");setCarb("");setFat("");
+  };
+  const saveAsMeal=()=>{
+    const k=parseInt(kcal)||macroKcal;
+    if(!k){notify("Inserisci prima kcal e macro","#ef4444");return;}
+    const name=window.prompt("Nome del pasto da salvare","Pasto");
+    if(!name)return;
+    const next=[...meals,{id:String(Date.now()),name:name.trim(),kcal:k,prot:p,carb:c,fat:f}];
+    setMeals(next);saveMeals(next);notify(`"${name}" salvato ✓`);
+  };
+  const removeMeal=(id)=>{const m=meals.find(x=>x.id===id);if(!m||!window.confirm(`Eliminare "${m.name}" dai pasti salvati?`))return;const next=meals.filter(x=>x.id!==id);setMeals(next);saveMeals(next);};
+  const switchMode=(m)=>{
+    setNMode(m);nutrModeRef.current=m;
+    if(m==="totale"){const x=nutrEntries[date];setKcal(x?.kcal||"");setProt(x?.prot||"");setCarb(x?.carb||"");setFat(x?.fat||"");}
+    else{setKcal("");setProt("");setCarb("");setFat("");}
+  };
 
   // Peso
   const saveWeight=()=>{
@@ -128,6 +157,27 @@ function TodayScreen({C,S,plan,program,sessions,nutrEntries,setNutrEntries,tdeeE
 
   return(
     <div className="fade-up">
+      {draft&&(
+        <div style={{...S.card,borderLeft:"3px solid #f59e0b",background:"#f59e0b12"}}>
+          <p style={{margin:"0 0 2px",fontSize:8,letterSpacing:2,color:"#f59e0b"}}>⏸ ALLENAMENTO IN CORSO</p>
+          <p style={{margin:"0 0 8px",fontSize:14,fontWeight:800,color:C.text}}>{draft.dayName} <span style={{fontSize:10,fontWeight:400,color:C.text3}}>{Object.values(draft.logData||{}).filter(x=>x?._done).length} esercizi fatti · {fmtDateIT(draft.date)}</span></p>
+          <div style={{display:"grid",gridTemplateColumns:"3fr 1fr",gap:8}}>
+            <button style={{...S.btn("red"),padding:11,background:"#f59e0b"}} onClick={()=>onResume(draft)}>▶ RIPRENDI</button>
+            <button style={{...S.btn("ghost"),padding:11,fontSize:9}} onClick={()=>{if(window.confirm("Eliminare l'allenamento in corso?"))onDiscard();}}>ELIMINA</button>
+          </div>
+        </div>
+      )}
+      {(()=>{
+        const last=db(LAST_BACKUP_KEY);
+        const days=last?daysBetween(last,today):null;
+        if(days!==null&&days<7)return null;
+        return(
+          <div style={{...S.card,display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,padding:"10px 14px",borderLeft:"3px solid #3b82f6"}}>
+            <p style={{margin:0,fontSize:10,color:C.text2,lineHeight:1.4}}>💾 {last?`Ultimo backup ${days} giorni fa.`:"Nessun backup registrato."} I dati stanno solo su questo telefono.</p>
+            <button style={{...S.btn("ghost"),padding:"8px 12px",fontSize:9,color:"#3b82f6",outline:"1px solid #3b82f655",whiteSpace:"nowrap"}} onClick={()=>{onExport();refresh();}}>ESPORTA</button>
+          </div>
+        );
+      })()}
       {/* ── Fase ── */}
       {pp?(
         <div style={{...S.card,borderLeft:`3px solid ${phaseCol}`}}>
@@ -199,9 +249,26 @@ function TodayScreen({C,S,plan,program,sessions,nutrEntries,setNutrEntries,tdeeE
 
       {/* ── Inserimento rapido ── */}
       <div style={S.card}>
-        <p style={{margin:"0 0 8px",fontSize:8,letterSpacing:2,color:C.text3}}>🍽 TOTALE GIORNATA</p>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
+          <p style={{margin:0,fontSize:8,letterSpacing:2,color:C.text3}}>🍽 ALIMENTAZIONE</p>
+          <div style={{display:"flex",gap:2,background:C.bg3,borderRadius:8,padding:2}}>
+            {[["pasto","+ Pasto"],["totale","Totale"]].map(([k,l])=>(
+              <button key={k} onClick={()=>switchMode(k)} style={{padding:"5px 10px",borderRadius:6,border:"none",fontSize:10,fontWeight:700,cursor:"pointer",fontFamily:"inherit",background:nMode===k?C.bg2:"transparent",color:nMode===k?C.text:C.text3}}>{l}</button>
+            ))}
+          </div>
+        </div>
+        {nMode==="pasto"&&meals.length>0&&(
+          <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:10}}>
+            {meals.map(m=>(
+              <div key={m.id} style={{display:"flex",alignItems:"center",borderRadius:8,border:`1px solid ${C.border2}`,background:C.bg3,overflow:"hidden"}}>
+                <button onClick={()=>addToDay(m,m.name)} style={{background:"none",border:"none",color:C.text,padding:"7px 8px 7px 10px",fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>+ {m.name} <span style={{color:C.text3,fontWeight:400}}>{m.kcal}</span></button>
+                <button onClick={()=>removeMeal(m.id)} aria-label="Elimina pasto" style={{background:"none",border:"none",borderLeft:`1px solid ${C.border2}`,color:C.text4,padding:"7px 8px",fontSize:10,cursor:"pointer"}}>✕</button>
+              </div>
+            ))}
+          </div>
+        )}
         <div style={{display:"grid",gridTemplateColumns:"1.3fr 1fr 1fr 1fr",gap:6,marginBottom:8}}>
-          {[["Kcal",kcal,setKcal,macroKcal||tg?.kcal],["P",prot,setProt,tg?.protein],["C",carb,setCarb,tg?.carb],["G",fat,setFat,tg?.fatMid]].map(([l,v,set,ph])=>(
+          {[["Kcal",kcal,setKcal,nMode==="totale"?(macroKcal||tg?.kcal):macroKcal||""],["P",prot,setProt,nMode==="totale"?tg?.protein:""],["C",carb,setCarb,nMode==="totale"?tg?.carb:""],["G",fat,setFat,nMode==="totale"?tg?.fatMid:""]].map(([l,v,set,ph])=>(
             <div key={l}>
               <label style={{...S.lbl,marginBottom:2}}>{l}</label>
               <input type="number" inputMode="numeric" value={v} placeholder={ph?String(ph):""} onChange={e=>set(e.target.value)}
@@ -210,7 +277,15 @@ function TodayScreen({C,S,plan,program,sessions,nutrEntries,setNutrEntries,tdeeE
           ))}
         </div>
         {macroKcal>0&&!kcal&&<p style={{margin:"0 0 8px",fontSize:9,color:C.text3}}>Dai macro: {macroKcal} kcal (usate se lasci vuoto)</p>}
-        <button style={{...S.btn("red"),width:"100%",padding:11}} onClick={saveNutr}>💾 SALVA NUTRIZIONE</button>
+        {nMode==="pasto"?(
+          <div style={{display:"grid",gridTemplateColumns:"3fr 1fr",gap:8}}>
+            <button style={{...S.btn("red"),padding:11}} onClick={addMealFromInputs}>+ AGGIUNGI AL GIORNO</button>
+            <button style={{...S.btn("ghost"),padding:11,fontSize:9}} onClick={saveAsMeal}>⭐ SALVA</button>
+          </div>
+        ):(
+          <button style={{...S.btn("red"),width:"100%",padding:11}} onClick={saveNutr}>💾 SALVA TOTALE</button>
+        )}
+        {nMode==="pasto"&&<p style={{margin:"6px 0 0",fontSize:9,color:C.text4}}>Ogni pasto si somma al totale del giorno. "Totale" serve per correggere o incollare i numeri da un'altra app.</p>}
 
         <div style={{height:1,background:C.border,margin:"12px 0"}}/>
         <p style={{margin:"0 0 8px",fontSize:8,letterSpacing:2,color:C.text3}}>⚖ PESO DEL MATTINO</p>
@@ -268,6 +343,17 @@ function TodayScreen({C,S,plan,program,sessions,nutrEntries,setNutrEntries,tdeeE
       <div style={{...S.card,borderLeft:`3px solid ${adv?.status==="ok"?"#10b981":adv?.status==="su"||adv?.status==="giu"?"#f59e0b":C.border2}`}}>
         <p style={{margin:"0 0 6px",fontSize:8,letterSpacing:2,color:C.text3}}>📈 ANDAMENTO{adv?.rate!=null?` · ${adv.rate>=0?"+":""}${adv.rate.toFixed(2)} kg/sett`:""}</p>
         <p style={{margin:0,fontSize:11,color:C.text,lineHeight:1.45}}>{adv?.msg||"Nessun dato."}</p>
+        {(()=>{
+          if(!pp||!(adv?.status==="su"||adv?.status==="giu"))return null;
+          const la=lastAdjustment(plan,pp.phase.id);
+          if(la&&daysBetween(la.date,date)<12)return <p style={{margin:"6px 0 0",fontSize:9,color:C.text3}}>Ultimo aggiustamento {la.delta>0?"+":""}{la.delta} kcal il {fmtDateIT(la.date)}: aspetta 2 settimane prima di cambiare ancora.</p>;
+          const delta=adv.status==="su"?150:-150;
+          return <button style={{...S.btn("red"),width:"100%",padding:10,marginTop:8,fontSize:10,background:delta>0?"#f59e0b":"#10b981"}} onClick={()=>{
+            if(!window.confirm(`Applicare ${delta>0?"+":""}${delta} kcal a tutti i tipi di giornata della fase ${pp.phase.name}?`))return;
+            onPlanChange(applyKcalAdjustment(plan,date,delta));notify(`Target aggiornati: ${delta>0?"+":""}${delta} kcal ✓`);
+          }}>APPLICA {delta>0?"+":""}{delta} KCAL</button>;
+        })()}
+        <WeightTrendChart plan={plan} bwEntries={bwEntries} date={date} C={C}/>
         {nextCheck&&<p style={{margin:"6px 0 0",fontSize:9,color:C.text3}}>Prossimo controllo: {fmtDateIT(nextCheck)}</p>}
       </div>
 
@@ -316,6 +402,40 @@ function StrengthGoalsCard({plan,sessions,C,S}){
         );
       })}
       <p style={{margin:"4px 0 0",fontSize:9,color:C.text4}}>Migliore serie delle ultime 4 settimane, confrontata con 1RM stimato.</p>
+    </div>
+  );
+}
+
+// ── Peso: pesate, media mobile 7 giorni e percorso target ──
+function WeightTrendChart({plan,bwEntries,date,C}){
+  const from=addDaysISO(date,-42), to=addDaysISO(date,21);
+  const pts=(bwEntries||[]).filter(e=>e.date>=from&&e.date<=date&&e.w>0);
+  if(pts.length<2)return null;
+  const W=340,H=130,PL=30,PR=8,PT=10,PB=18;
+  const span=daysBetween(from,to);
+  const x=d=>PL+daysBetween(from,d)/span*(W-PL-PR);
+  const tgt=[];for(let i=0;i<=span;i+=3){const d=addDaysISO(from,i);const t=targetWeightFor(plan,d);if(t&&d>=plan.weightCheckpoints[0].date)tgt.push([d,t]);}
+  const avg=[];for(let i=0;i<=daysBetween(from,date);i++){const d=addDaysISO(from,i);if(!pts.some(p=>p.date===d))continue;const a=weightAvg(bwEntries,d,7);if(a)avg.push([d,a.avg]);}
+  const vals=[...pts.map(p=>p.w),...tgt.map(t=>t[1])];
+  const lo=Math.floor(Math.min(...vals)-0.3),hi=Math.ceil(Math.max(...vals)+0.3);
+  const y=v=>PT+(hi-v)/(hi-lo)*(H-PT-PB);
+  const path=a=>a.map(([d,v],i)=>`${i?"L":"M"}${x(d).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const ticks=[lo,(lo+hi)/2,hi];
+  return(
+    <div style={{marginTop:10}}>
+      <svg viewBox={`0 0 ${W} ${H}`} style={{width:"100%",display:"block"}} role="img" aria-label="Peso: media 7 giorni rispetto al target">
+        {ticks.map(t=><g key={t}><line x1={PL} x2={W-PR} y1={y(t)} y2={y(t)} stroke={C.border}/><text x={PL-4} y={y(t)+3} fontSize="9" textAnchor="end" fill={C.text3}>{t.toFixed(1)}</text></g>)}
+        <line x1={x(date)} x2={x(date)} y1={PT} y2={H-PB} stroke={C.border2} strokeDasharray="2 3"/>
+        <text x={x(date)} y={H-5} fontSize="8" textAnchor="middle" fill={C.text3}>oggi</text>
+        {tgt.length>1&&<path d={path(tgt)} fill="none" stroke="#10b981" strokeWidth="1.5" strokeDasharray="4 3"/>}
+        {pts.map(p=><circle key={p.date} cx={x(p.date)} cy={y(p.w)} r="2" fill={C.text3}/>)}
+        {avg.length>1&&<path d={path(avg)} fill="none" stroke="#ef4444" strokeWidth="2"/>}
+      </svg>
+      <div style={{display:"flex",gap:12,justifyContent:"center",fontSize:9,color:C.text3}}>
+        <span><span style={{color:"#ef4444"}}>━</span> media 7 giorni</span>
+        <span><span style={{color:"#10b981"}}>┅</span> percorso target</span>
+        <span>● pesate</span>
+      </div>
     </div>
   );
 }

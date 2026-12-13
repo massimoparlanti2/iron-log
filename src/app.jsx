@@ -25,8 +25,9 @@ function GymTracker(){
   const [workoutTab,setWorkoutTab]=useState("oggi");
   const [historyTab,setHistoryTab]=useState("progressi");
   const [viewProgramId,setViewProgramId]=useState(null);
-  const [plan]=useState(()=>loadPlan());
+  const [plan,setPlan]=useState(()=>loadPlan());
   const [openEx,setOpenEx]=useState({});
+  const [restTrigger,setRestTrigger]=useState(null);
   const sessionsRef=useRef([]);
 
   const updateSessions=(val)=>{sessionsRef.current=val;setSessions(val);};
@@ -127,6 +128,19 @@ function GymTracker(){
     if(activeProgramId&&!viewProgramId)setViewProgramId(activeProgramId);
     else if(viewProgramId&&programs.length&&!programs.some(p=>p.id===viewProgramId))setViewProgramId(activeProgramId);
   },[activeProgramId,programs.length,viewProgramId]);
+
+  // Allenamento in corso: salvato a ogni modifica, così non si perde se l'app si chiude
+  useEffect(()=>{
+    if((view==="log"||view==="finish")&&activeDay!==null&&program){
+      db(DRAFT_KEY,{programId:program.id,activeDay,logData,workoutStart,date:todayISO(),savedAt:Date.now()});
+    }
+  },[view,logData,activeDay,workoutStart]);
+  const clearDraft=()=>{try{localStorage.removeItem(DRAFT_KEY);}catch(_){}};
+  const resumeDraft=(d)=>{
+    const idx=program?.id===d.programId?d.activeDay:null;
+    if(idx===null||!program.days[idx]){clearDraft();return;}
+    setActiveDay(idx);setLogData(d.logData||{});setWorkoutStart(d.workoutStart||Date.now());setOpenEx({});setView("log");
+  };
 
   const toggleTheme=()=>{
     const modes=Object.keys(THEME_MODES);
@@ -244,6 +258,8 @@ function GymTracker(){
       themePrefs,
       localData:readIronLogStorage()
     };
+    db(LAST_BACKUP_KEY,todayISO());
+    payload.localData[LAST_BACKUP_KEY]=todayISO();
     dl(JSON.stringify(payload,null,2),`ironlog_backup_${todayISO()}.json`,"application/json");
     notify("Backup completo esportato ✓");
   };
@@ -318,7 +334,7 @@ function GymTracker(){
     const prevRec=getRecords(sessionsRef.current.slice(0,-1));
     exercises.forEach(e=>{if(e.weight>0&&prevRec[e.name]&&e.weight>prevRec[e.name].weight){setNewPR({name:e.name,weight:e.weight});setTimeout(()=>setNewPR(null),3500);}});
     updateSessions(updated);
-    setActiveDay(null);setLogData({});setWorkoutStart(null);
+    setActiveDay(null);setLogData({});setWorkoutStart(null);clearDraft();
     notify("Allenamento salvato! 🔥");setView("oggi");
   };
 
@@ -410,11 +426,11 @@ function GymTracker(){
           <div style={{minWidth:0}}><h1 style={{...S.logo,color:dayCol,fontSize:16}}>{day.name}</h1><p style={{margin:0,fontSize:9,color:C.text3}}>{doneCount}/{total} fatti{skipCount?` · ${skipCount} saltati`:""}</p></div>
           <div style={{display:"flex",gap:10,alignItems:"center"}}>
             {workoutStart&&<WorkoutClock startTime={workoutStart} C={C}/>}
-            <button style={S.btn("ghost")} onClick={()=>{if(window.confirm("Uscire dall'allenamento? I dati inseriti andranno persi.")){setActiveDay(null);setWorkoutStart(null);setView("oggi");}}}>✕</button>
+            <button style={S.btn("ghost")} onClick={()=>{if(window.confirm("Uscire dall'allenamento? I dati inseriti andranno persi.")){clearDraft();setActiveDay(null);setWorkoutStart(null);setView("oggi");}}}>✕</button>
           </div>
         </header>
         <div style={{height:4,background:C.bg4}}><div style={{height:"100%",width:`${total?((doneCount+skipCount)/total)*100:0}%`,background:dayCol,transition:"width 0.4s"}}/></div>
-        <RestTimer C={C} S={S} sticky={true}/>
+        <RestTimer C={C} S={S} sticky={true} trigger={restTrigger}/>
         <div style={S.wrap}>
           {day.exercises.map((ex,i)=>{
             const sg=getSmartSuggestion(ex,sessions,day.name);
@@ -491,6 +507,8 @@ function GymTracker(){
                     if(cur.weight==null&&sg)patch.weight=String(sg.nw);
                     if(cur.reps==null)patch.reps=String(sg?.nr??ex.minReps);
                     setEx(ex.name,patch);setOpenEx(o=>({...o,[ex.name]:false}));
+                    const remaining=day.exercises.filter(e=>e.name!==ex.name&&!logData[e.name]?._done&&!logData[e.name]?._skip).length;
+                    if(remaining>0)setRestTrigger({secs:isCompound(ex)?150:90,id:Date.now()});
                   }}>✓ FATTO</button>
                 </div>
               </div>
@@ -503,7 +521,7 @@ function GymTracker(){
         </div>
         <TabBar view="log" setView={(v)=>{
           if(v!=="log"&&v!=="finish"){
-            if(window.confirm("⚠️ Allenamento in corso!\n\nSe esci perdi tutti i dati inseriti.\nSei sicuro?"))setView(v);
+            setView(v); // la bozza resta salvata: la riprendi da OGGI
           }else setView(v);
         }} C={C}/>
       </div>
@@ -650,6 +668,10 @@ function GymTracker(){
             bwEntries={bwEntries} setBwEntries={(v)=>{setBwEntries(v);db(BW_KEY,v);}}
             actEntries={actEntries} setActEntries={(v)=>{setActEntries(v);db(ACT_KEY,v);}}
             onStartWorkout={startWorkout} notify={notify}
+            draft={(()=>{const d=db(DRAFT_KEY);return d&&program&&d.programId===program.id&&program.days[d.activeDay]?{...d,dayName:program.days[d.activeDay].name}:null;})()}
+            onResume={resumeDraft} onDiscard={()=>{clearDraft();notify("Bozza eliminata","#ef4444");}}
+            onExport={exportAllJSON}
+            onPlanChange={(p)=>{setPlan(p);savePlan(p);}}
             weekNode={<WeekSummary sessions={sessions} setSessions={(v)=>{updateSessions(v);db(SESS_KEY,v);}} nutrEntries={nutrEntries} setNutrEntries={(v)=>{setNutrEntries(v);db(NUTR_KEY,v);}} actEntries={actEntries} setActEntries={(v)=>{setActEntries(v);db(ACT_KEY,v);}} tdeeEntries={tdeeEntries} setTdeeEntries={(v)=>{setTdeeEntries(v);db(TDEE_KEY,v);}} program={program} C={C} S={S}/>}
           />
         </div>

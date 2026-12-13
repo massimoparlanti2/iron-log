@@ -1,7 +1,7 @@
 // ══════════════════════════════════════════════
 // ── PIANO: fasi, target del giorno, obiettivi ──
 // ══════════════════════════════════════════════
-const PLAN_KEY="il_plan", DAYINFO_KEY="il_dayinfo";
+const PLAN_KEY="il_plan", DAYINFO_KEY="il_dayinfo", DRAFT_KEY="il_workout_draft", MEALS_KEY="il_meals", LAST_BACKUP_KEY="il_last_backup";
 const WEEKDAY_SHORT=["Dom","Lun","Mar","Mer","Gio","Ven","Sab"];
 
 // Piano Bulk → Cut 2026-27. Le kcal sono "base" per tipo di giornata;
@@ -344,3 +344,25 @@ function buildWeakPointProgram(oldProgram){
     ]
   };
 }
+
+// Multiarticolari → recupero più lungo
+function isCompound(ex){
+  return ex.muscle==="Gambe"||/panca|press|trazioni|rematore|lat machine|pulley|squat|stacco|dip/i.test(ex.name);
+}
+
+// Applica ±kcal a tutta la fase che contiene la data (e lo registra)
+function applyKcalAdjustment(plan,date,delta){
+  const ph=getPhase(plan,date);
+  if(!ph)return plan;
+  const kcal={};Object.entries(ph.kcal).forEach(([k,v])=>kcal[k]=v+delta);
+  return{...plan,phases:plan.phases.map(p=>p.id===ph.id?{...p,kcal}:p),
+    adjustments:[...(plan.adjustments||[]),{date,phase:ph.id,delta}]};
+}
+function lastAdjustment(plan,phaseId){return (plan.adjustments||[]).filter(a=>a.phase===phaseId).slice(-1)[0]||null;}
+
+const DEFAULT_MEALS=[
+  {id:"shake",name:"Shake bulk",kcal:555,prot:46,carb:74,fat:10},
+  {id:"whey",name:"Whey + latte",kcal:260,prot:39,carb:17,fat:6}
+];
+function loadMeals(){const m=db(MEALS_KEY);return Array.isArray(m)?m:DEFAULT_MEALS;}
+function saveMeals(m){db(MEALS_KEY,m);}
