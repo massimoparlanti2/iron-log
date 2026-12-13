@@ -773,6 +773,9 @@ function buildDailyShareStats(date,sessions,nutrEntries,tdeeEntries,actEntries,b
     exercises,
     macroSplit:getDailyMacroSplit(nutrition),
     score,
+    allSessions,
+    allNutr:nutrEntries||{},
+    allActs:actEntries||{},
     hasAny:!!(daySessions.length||nutrition||acts.length||manualOut||bodyWeight)
   };
 }
@@ -788,7 +791,8 @@ function formatShareExercise(e){
 function formatDailyShareText(stats){
   const lines=[`Iron Log - ${stats.date}`];
   if(stats.score!==null&&stats.score!==undefined)lines.push(`Score giornata: ${stats.score}/100 (${scoreLabel(stats.score)})`);
-  if(stats.bodyWeight?.w)lines.push(`Peso: ${stats.bodyWeight.w} kg`);
+  if(stats.bodyWeight?.w)lines.push(`Peso: ${stats.bodyWeight.w} kg${stats.bodyWeight.date!==stats.date?` (ultima pesata ${stats.bodyWeight.date})`:""}`);
+  try{if(typeof loadPlan==="function")buildPlanLines(loadPlan(),stats.date,stats.allSessions||stats.sessions,stats.allNutr||{},stats.allActs||{}).forEach(l=>lines.push(l));}catch(_){}
 
   if(stats.sessions.length){
     const names=[...new Set(stats.sessions.map(s=>s.dayName).filter(Boolean))].join(", ");
