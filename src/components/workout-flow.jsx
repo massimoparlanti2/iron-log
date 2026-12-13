@@ -106,7 +106,7 @@ function Confetti(){
 
 function FinishPage({C,S,workoutStart,program,activeDay,logData,sessionsRef,checkinData,onDone}){
   const [dur,setDur]=useState(()=>String(workoutStart?Math.round((Date.now()-workoutStart)/60000):0));
-  const [kcal,setKcal]=useState("");
+  const [kcal,setKcal]=useState(()=>{try{const bw=db(BW_KEY);const kg=Array.isArray(bw)&&bw.length?bw[bw.length-1].w:70;const m=workoutStart?Math.round((Date.now()-workoutStart)/60000):0;return m>0?String(Math.round(5.0*kg*(m/60))):"";}catch(_){return"";}});
   const [note,setNote]=useState("");
   const [saved,setSaved]=useState(false);
   const [showConfetti,setShowConfetti]=useState(false);
@@ -116,15 +116,19 @@ function FinishPage({C,S,workoutStart,program,activeDay,logData,sessionsRef,chec
   },[]);
   const day=program.days[activeDay];
   const totalExercises=day.exercises.length;
-  const loggedCount=day.exercises.filter(ex=>logData[ex.name]?.weight>0).length;
+  const loggedCount=day.exercises.filter(ex=>logData[ex.name]?._done||(!logData[ex.name]?._skip&&parseFloat(logData[ex.name]?.weight)>0)).length;
   const completionPct=totalExercises>0?Math.round((loggedCount/totalExercises)*100):100;
   // stima automatica: MET 5.0 (forza) × peso corporeo × ore
   const bwKg=(()=>{try{const bw=db(BW_KEY);return Array.isArray(bw)&&bw.length?bw[bw.length-1].w:75;}catch(_){return 75;}})();
   const kcalEstimate=parseInt(dur)>0?Math.round(5.0*bwKg*(parseInt(dur)/60)):null;
   const save=()=>{
-    const exercises=day.exercises.map(ex=>{
+    const exercises=day.exercises.filter(ex=>{
       const d=logData[ex.name]||{};
-      return{name:ex.name,muscle:ex.muscle,sets:d.sets||ex.sets,weight:parseFloat(d.weight)||0,reps:parseInt(d.reps)||ex.minReps,score:d.score||3,note:d.note||""};
+      if(d._skip)return false;
+      return d._done||d._touched||parseFloat(d.weight)>0||d.reps!=null;
+    }).map(ex=>{
+      const d=logData[ex.name]||{};
+      return{name:ex.name,muscle:ex.muscle,sets:d.sets||ex.sets,weight:parseFloat(String(d.weight??"").replace(",","."))||0,reps:parseInt(d.reps)||ex.minReps,score:d.score||3,note:d.note||""};
     });    const sess={id:Date.now(),date:todayISO(),programId:program.id,programName:program.name,dayName:day.name,dayColor:day.color||null,exercises,duration:parseInt(dur)||0,kcal:parseInt(kcal)||0,note,checkin:checkinData||null};
     const updated=[...sessionsRef.current,sess];
     sessionsRef.current=updated;db(SESS_KEY,updated);setSaved(true);setTimeout(()=>onDone(updated,exercises),400);

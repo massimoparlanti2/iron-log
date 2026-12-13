@@ -975,21 +975,17 @@ function FisicoScreen({C,S,bwEntries,setBwEntries,nutrEntries,setNutrEntries,act
               {(selGymKcal>0||selActs.length>0||selTdeeManual)&&(
                 <ActivityBurnRow acts={selActs} gymKcal={selGymKcal} tdeeManual={selTdeeManual} C={C}/>
               )}
-              {/* Kcal rimanenti rispetto all'obiettivo */}
+              {/* Kcal rimanenti rispetto al target del piano */}
               {(()=>{
-                const kcalGoal=db(KCAL_GOAL_KEY);
-                if(!kcalGoal||!selKcalIn)return null;
-                const tdeeApprox=selKcalOut||(db("il_height")&&bwKg?Math.round(calcBMR(bwKg,parseInt(db("il_height"))||175,30,true)*1.5):null);
-                const bmrApprox=bwKg?calcBMR(bwKg,parseInt(db("il_height"))||175,30,true):null;
-                const target=getKcalTarget(kcalGoal,tdeeApprox,bmrApprox);
-                if(!target)return null;
-                const remaining=target-selKcalIn;
+                const tg=getDayTarget(loadPlan(),selDate,sessions||[],actEntries);
+                if(!tg)return null;
+                const remaining=tg.kcal-(selKcalIn||0);
                 const over=remaining<0;
-                const modeCol={deficit:"#10b981",surplus:"#f59e0b",maintain:"#3b82f6"}[kcalGoal.mode]||"#3b82f6";
+                const modeCol=tg.phase.type==="surplus"?"#f59e0b":"#10b981";
                 return(
                   <div style={{marginTop:8,display:"flex",alignItems:"center",justifyContent:"space-between",background:over?"#ef444414":modeCol+"14",borderRadius:8,padding:"6px 12px",border:`1px solid ${over?"#ef444430":modeCol+"30"}`}}>
-                    <span style={{fontSize:9,color:C.text3}}>Obiettivo: {target} kcal</span>
-                    <span style={{fontSize:12,fontWeight:900,color:over?"#ef4444":modeCol}}>{over?`+${Math.abs(remaining)} oltre`:`${remaining} rimanenti`}</span>
+                    <span style={{fontSize:9,color:C.text3}}>Target {tg.phase.name.toLowerCase()} ({tg.label}): {tg.kcal} kcal · P {tg.protein}g</span>
+                    <span style={{fontSize:12,fontWeight:900,color:over?"#ef4444":modeCol}}>{over?`+${Math.abs(remaining)} oltre`:`${remaining} mancanti`}</span>
                   </div>
                 );
               })()}

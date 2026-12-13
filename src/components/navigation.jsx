@@ -3,7 +3,8 @@
 // ══════════════════════════════════════════════
 function TabBar({view,setView,C}){
   const tabs=[
-    {id:"workout",icon:"🏋",label:"WORKOUT"},
+    {id:"oggi",icon:"📅",label:"OGGI"},
+    {id:"workout",icon:"🏋",label:"SCHEDA"},
     {id:"log_active",icon:"📝",label:"LOG",hidden:true},
     {id:"finish",icon:"🏁",label:"FINE",hidden:true},
     {id:"history",icon:"📊",label:"STORICO"},
