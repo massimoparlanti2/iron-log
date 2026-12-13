@@ -49,15 +49,18 @@ function TodayScreen({C,S,plan,program,sessions,nutrEntries,setNutrEntries,tdeeE
   const nutrModeRef=useRef("pasto");
   const bwToday=bwEntries.find(e=>e.date===date);
   const [w,setW]=useState(bwToday?.w||"");
+  const [waist,setWaist]=useState(bwToday?.waist||"");
   const [reportMsg,setReportMsg]=useState("");
   const [showWeek,setShowWeek]=useState(false);
   const [nMode,setNMode]=useState("pasto");
+  const [editPlan,setEditPlan]=useState(false);
   const [meals,setMeals]=useState(()=>loadMeals());
 
   useEffect(()=>{
     const x=nutrModeRef.current==="totale"?nutrEntries[date]:null;
     setKcal(x?.kcal||"");setProt(x?.prot||"");setCarb(x?.carb||"");setFat(x?.fat||"");
     setW(bwEntries.find(e=>e.date===date)?.w||"");
+    setWaist(bwEntries.find(e=>e.date===date)?.waist||"");
   },[date]);
 
   const shift=(d)=>{const nd=addDaysISO(date,d);if(nd<=today)setDate(nd);};
@@ -114,17 +117,20 @@ function TodayScreen({C,S,plan,program,sessions,nutrEntries,setNutrEntries,tdeeE
 
   // Peso
   const saveWeight=()=>{
-    const v=parseFloat(String(w).replace(",","."));
-    if(!v){notify("Inserisci il peso","#ef4444");return;}
-    const h=parseInt(db("il_height"))||0;
     const prev=bwEntries.find(e=>e.date===date)||{};
+    const v=parseFloat(String(w).replace(",","."))||prev.w||null;
+    const vw=parseFloat(String(waist).replace(",","."))||null;
+    if(!v){notify("Inserisci anche il peso: la vita si salva insieme","#ef4444");return;}
+    const h=parseInt(db("il_height"))||0;
     const e={...prev,date,w:v,bmi:h?bmi(v,h):prev.bmi||null};
+    if(vw)e.waist=vw;else delete e.waist;
     setBwEntries([...bwEntries.filter(x=>x.date!==date),e].sort((a,b)=>a.date.localeCompare(b.date)));
     notify("Peso salvato ✓");
   };
   const avg7=weightAvg(bwEntries,date,7);
   const avgPrev=weightAvg(bwEntries,addDaysISO(date,-7),7);
   const tw=targetWeightFor(plan,date);
+  const waistInfo=waistStatus(plan,bwEntries,date);
 
   // Sport rapido
   const lastSport=Object.entries(actEntries).sort((a,b)=>b[0].localeCompare(a[0])).flatMap(([,a])=>a).find(a=>a.type===sportName);
@@ -154,6 +160,8 @@ function TodayScreen({C,S,plan,program,sessions,nutrEntries,setNutrEntries,tdeeE
 
   const phaseCol=pp?.phase.type==="surplus"?"#f59e0b":"#10b981";
   const kcalCol=!tg?C.text:eaten>tg.kcal+150?"#ef4444":eaten>=tg.kcal-150?"#10b981":"#f97316";
+
+  if(editPlan)return <PlanEditor plan={plan} C={C} S={S} onClose={()=>setEditPlan(false)} onSave={(np)=>{onPlanChange(np);setEditPlan(false);notify("Piano aggiornato ✓");}}/>;
 
   return(
     <div className="fade-up">
@@ -192,7 +200,10 @@ function TodayScreen({C,S,plan,program,sessions,nutrEntries,setNutrEntries,tdeeE
             </div>
           </div>
           <Bar value={pp.done} max={pp.total} color={phaseCol} C={C} h={6}/>
-          <p style={{margin:"7px 0 0",fontSize:10,color:C.text2,lineHeight:1.4}}>{pp.phase.note}</p>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:8,marginTop:7}}>
+            <p style={{margin:0,fontSize:10,color:C.text2,lineHeight:1.4}}>{pp.phase.note}</p>
+            <button onClick={()=>setEditPlan(true)} style={{background:"none",border:`1px solid ${C.border2}`,borderRadius:7,color:C.text3,fontSize:9,padding:"4px 8px",cursor:"pointer",fontFamily:"inherit",whiteSpace:"nowrap"}}>⚙ Piano</button>
+          </div>
           {windows.length>0&&(
             <div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:7}}>
               {windows.map(wn=><span key={wn.id} style={{fontSize:9,fontWeight:700,color:"#8b5cf6",background:"#8b5cf61a",border:"1px solid #8b5cf640",borderRadius:6,padding:"3px 8px"}}>{wn.name}{wn.training?` · ${wn.training}`:""}{wn.note?` · ${wn.note}`:""}</span>)}
@@ -201,6 +212,7 @@ function TodayScreen({C,S,plan,program,sessions,nutrEntries,setNutrEntries,tdeeE
         </div>
       ):(
         <div style={{...S.card,borderLeft:`3px solid ${C.border2}`}}>
+          <button onClick={()=>setEditPlan(true)} style={{float:"right",background:"none",border:`1px solid ${C.border2}`,borderRadius:7,color:C.text3,fontSize:9,padding:"4px 8px",cursor:"pointer",fontFamily:"inherit"}}>⚙ Piano</button>
           <p style={{margin:0,fontSize:11,color:C.text2}}>{date<plan.phases[0].start?`Il piano parte il ${fmtDateIT(plan.phases[0].start)}.`:`Piano concluso il ${fmtDateIT(plan.goalDate)}. Confronta i risultati con la partenza.`}</p>
         </div>
       )}
@@ -290,14 +302,29 @@ function TodayScreen({C,S,plan,program,sessions,nutrEntries,setNutrEntries,tdeeE
         <div style={{height:1,background:C.border,margin:"12px 0"}}/>
         <p style={{margin:"0 0 8px",fontSize:8,letterSpacing:2,color:C.text3}}>⚖ PESO DEL MATTINO</p>
         <div style={{display:"flex",gap:8,alignItems:"stretch"}}>
-          <input type="number" inputMode="decimal" step="0.1" value={w} placeholder={avg7?String(avg7.avg.toFixed(1)):"kg"} onChange={e=>setW(e.target.value)}
-            style={{...S.inp,flex:1,fontSize:20,fontWeight:900,textAlign:"center"}}/>
-          <button style={{...S.btn("red"),padding:"0 18px"}} onClick={saveWeight}>💾</button>
+          <div style={{flex:2}}>
+            <label style={{...S.lbl,marginBottom:2}}>Peso kg</label>
+            <input type="number" inputMode="decimal" step="0.1" value={w} placeholder={avg7?String(avg7.avg.toFixed(1)):"kg"} onChange={e=>setW(e.target.value)}
+              style={{...S.inp,fontSize:20,fontWeight:900,textAlign:"center"}}/>
+          </div>
+          <div style={{flex:1.3}}>
+            <label style={{...S.lbl,marginBottom:2}}>Vita cm</label>
+            <input type="number" inputMode="decimal" step="0.5" value={waist} placeholder={waistInfo.last?String(waistInfo.last.waist):"opz."} onChange={e=>setWaist(e.target.value)}
+              style={{...S.inp,fontSize:16,fontWeight:800,textAlign:"center",padding:"13px 4px"}}/>
+          </div>
+          <button style={{...S.btn("red"),padding:"0 16px",alignSelf:"flex-end",height:52}} onClick={saveWeight}>💾</button>
         </div>
         <div style={{display:"flex",justifyContent:"space-between",marginTop:8,gap:8}}>
           <span style={{fontSize:10,color:C.text2}}>Media 7 giorni: <b style={{color:C.text}}>{avg7?`${avg7.avg.toFixed(1)} kg`:"—"}</b>{avg7&&avgPrev?<span style={{color:avg7.avg-avgPrev.avg>=0?"#f59e0b":"#10b981"}}> ({avg7.avg-avgPrev.avg>=0?"+":""}{(avg7.avg-avgPrev.avg).toFixed(2)})</span>:null}</span>
           {tw&&<span style={{fontSize:10,color:C.text3}}>target {tw} kg</span>}
         </div>
+        {(waistInfo.last||waistInfo.due)&&(
+          <p style={{margin:"6px 0 0",fontSize:10,color:waistInfo.due?"#f59e0b":C.text2}}>
+            📏 {waistInfo.last?`Vita ${waistInfo.last.waist} cm (${fmtDateIT(waistInfo.last.date)})`:"Vita mai misurata"}
+            {waistInfo.first&&waistInfo.last&&waistInfo.first.date!==waistInfo.last.date?` · ${waistInfo.last.waist-waistInfo.first.waist>=0?"+":""}${(waistInfo.last.waist-waistInfo.first.waist).toFixed(1)} cm dalla partenza`:""}
+            {waistInfo.due?" · da misurare (ogni 2 settimane, all'ombelico, a digiuno)":""}
+          </p>
+        )}
 
         {dt.sport&&!sportLogged&&(<>
           <div style={{height:1,background:C.border,margin:"12px 0"}}/>
@@ -436,6 +463,32 @@ function WeightTrendChart({plan,bwEntries,date,C}){
         <span><span style={{color:"#10b981"}}>┅</span> percorso target</span>
         <span>● pesate</span>
       </div>
+    </div>
+  );
+}
+
+// ── Volume per muscolo (Storico → Progressi) ──
+function MuscleVolumeCard({program,sessions,C,S}){
+  const date=todayISO();
+  const rows=muscleVolumeRows(program,sessions,date);
+  if(!rows.length)return null;
+  return(
+    <div style={S.card}>
+      <p style={{margin:"0 0 4px",fontSize:8,letterSpacing:2,color:C.text3}}>💪 SERIE PER MUSCOLO · ULTIMI 7 GIORNI</p>
+      <p style={{margin:"0 0 10px",fontSize:9,color:C.text4}}>Confronto con le serie previste dalla scheda attiva. ★ = punto carente.</p>
+      {rows.map(r=>{
+        const pct=r.planned?r.done/r.planned:0;
+        const col=r.planned===0?C.text3:pct>=0.95?"#10b981":pct>=0.6?"#f59e0b":"#ef4444";
+        return(
+          <div key={r.muscle} style={{marginBottom:8}}>
+            <div style={{display:"flex",justifyContent:"space-between",marginBottom:3}}>
+              <span style={{fontSize:11,color:C.text}}>{r.priority?"★ ":""}{r.muscle}</span>
+              <span style={{fontSize:10,color:C.text3}}><b style={{color:col}}>{r.done}</b> / {r.planned} serie</span>
+            </div>
+            <Bar value={r.done} max={Math.max(r.planned,1)} color={MUSCLE_COLORS[r.muscle]||col} C={C} h={5}/>
+          </div>
+        );
+      })}
     </div>
   );
 }

@@ -128,7 +128,12 @@ function FinishPage({C,S,workoutStart,program,activeDay,logData,sessionsRef,chec
       return d._done||d._touched||parseFloat(d.weight)>0||d.reps!=null;
     }).map(ex=>{
       const d=logData[ex.name]||{};
-      return{name:ex.name,muscle:ex.muscle,sets:d.sets||ex.sets,weight:parseFloat(String(d.weight??"").replace(",","."))||0,reps:parseInt(d.reps)||ex.minReps,score:d.score||3,note:d.note||""};
+      const sets=d.sets||ex.sets;
+      const setReps=Array.isArray(d.setReps)?Array.from({length:sets},(_,k)=>parseInt(d.setReps[k]??d.reps)||0):null;
+      const reps=setReps&&setReps[0]?setReps[0]:(parseInt(d.reps)||ex.minReps);
+      const out={name:ex.name,muscle:ex.muscle,sets,weight:parseFloat(String(d.weight??"").replace(",","."))||0,reps,score:d.score||3,note:d.note||""};
+      if(setReps&&new Set(setReps).size>1)out.setReps=setReps;
+      return out;
     });    const sess={id:Date.now(),date:todayISO(),programId:program.id,programName:program.name,dayName:day.name,dayColor:day.color||null,exercises,duration:parseInt(dur)||0,kcal:parseInt(kcal)||0,note,checkin:checkinData||null};
     const updated=[...sessionsRef.current,sess];
     sessionsRef.current=updated;db(SESS_KEY,updated);setSaved(true);setTimeout(()=>onDone(updated,exercises),400);

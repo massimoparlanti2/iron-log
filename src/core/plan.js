@@ -232,14 +232,17 @@ function getSmartSuggestion(ex,sessions,dayName){
   const src=last===lastSame?sameDay:all;
   const prev=src.length>1?src[src.length-2]:null;
   const lw=last.weight||0,lr=last.reps,ls=last.score||3;
+  // con le serie registrate una per una, si aumenta il carico solo se TUTTE arrivano in cima al range
+  const lrMin=Array.isArray(last.setReps)&&last.setReps.length?Math.min(...last.setReps):lr;
   const round=v=>Math.round(v*100)/100;
   let nw=lw,nr=lr,action,badge,detail;
   if(ls>=5){nw=round(Math.max(0,lw-st));nr=ex.minReps;action="RIDUCI PESO";badge="#ef4444";detail=`troppo pesante: ${lw}→${nw}kg`;}
-  else if(lr>=ex.maxReps){nw=round(lw+st);nr=ex.minReps;action="AUMENTA PESO";badge="#22c55e";detail=`range completato: ${lw}→${nw}kg`;}
+  else if(lrMin>=ex.maxReps){nw=round(lw+st);nr=ex.minReps;action="AUMENTA PESO";badge="#22c55e";detail=`range completato: ${lw}→${nw}kg`;}
   else if(lr<ex.minReps){
     if(prev&&prev.weight===lw&&prev.reps<ex.minReps){nw=round(Math.max(0,lw-st));nr=ex.minReps;action="TORNA INDIETRO";badge="#f97316";detail=`2 volte sotto ${ex.minReps} rip: ${lw}→${nw}kg`;}
     else{nr=ex.minReps;action="RAGGIUNGI IL RANGE";badge="#f59e0b";detail=`stesso carico, punta a ${ex.minReps} rip`;}
   }
+  else if(lr>=ex.maxReps){nr=ex.maxReps;action="COMPLETA LE SERIE";badge="#10b981";detail=`tutte le serie a ${ex.maxReps} rip, poi sali di carico`;}
   else{nr=Math.min(ex.maxReps,lr+1);action="+1 RIPETIZIONE";badge="#10b981";detail=`${lr}→${nr} rip`;}
   return{nw,nr,action,badge,detail,lw,lr,ls,lastDate:last.date};
 }
@@ -268,6 +271,8 @@ function formatWeeklyReport(plan,endISO,sessions,nutrEntries,actEntries,bwEntrie
   L.push("");
   if(cur)L.push(`Peso medio: ${cur.avg.toFixed(1)} kg (${cur.n} pesate)${prev?` · vs sett. prima ${cur.avg-prev.avg>=0?"+":""}${(cur.avg-prev.avg).toFixed(2)} kg`:""}${tw?` · target ${tw} kg`:""}`);
   else L.push("Peso medio: nessuna pesata");
+  const ws=waistStatus(plan,bwEntries,endISO);
+  if(ws.last)L.push(`Vita: ${ws.last.waist} cm (${fmtDateIT(ws.last.date)})${ws.first&&ws.first.date!==ws.last.date?` · ${ws.last.waist-ws.first.waist>=0?"+":""}${(ws.last.waist-ws.first.waist).toFixed(1)} cm dalla partenza`:""}`);
   // Calorie
   let inSum=0,tgSum=0,pSum=0,nDays=0;
   days.forEach(d=>{const n=(nutrEntries||{})[d];const t=getDayTarget(plan,d,sessions,actEntries);if(n?.kcal&&t){inSum+=n.kcal;tgSum+=t.kcal;pSum+=n.prot||0;nDays++;}});
@@ -291,6 +296,10 @@ function formatWeeklyReport(plan,endISO,sessions,nutrEntries,actEntries,bwEntrie
     if(p&&(e.weight>p.weight||(e.weight===p.weight&&e.reps>p.reps)))prog.push(`${e.name} ${p.weight}×${p.reps} → ${e.weight}×${e.reps}`);
   }));
   if(prog.length){L.push("Progressi:");prog.slice(0,8).forEach(x=>L.push(`- ${x}`));}
+  try{
+    const prog0=(typeof db==="function")?(db("il_programs")||[]).find(p=>p.id===db("il_active_program")):null;
+    if(prog0){const rows=muscleVolumeRows(prog0,sessions,endISO).filter(r=>r.planned>0);L.push(`Serie per muscolo (7 gg): ${rows.map(r=>`${r.muscle} ${r.done}/${r.planned}`).join(" · ")}`);}
+  }catch(_){}
   const adv=getAdjustmentAdvice(plan,endISO,bwEntries);
   if(adv?.msg){L.push("");L.push(`Indicazione: ${adv.msg}`);}
   L.push("");L.push("#IronLog");
@@ -366,3 +375,36 @@ const DEFAULT_MEALS=[
 ];
 function loadMeals(){const m=db(MEALS_KEY);return Array.isArray(m)?m:DEFAULT_MEALS;}
 function saveMeals(m){db(MEALS_KEY,m);}
+
+// ── Volume per muscolo: serie fatte negli ultimi 7 giorni vs serie previste dalla scheda ──
+const PRIORITY_MUSCLES=["Spalle","Petto","Bicipiti","Tricipiti","Schiena"];
+function plannedSetsByMuscle(program){
+  const out={};
+  (program?.days||[]).forEach(d=>d.exercises.forEach(e=>{out[e.muscle]=(out[e.muscle]||0)+(e.sets||0);}));
+  return out;
+}
+function doneSetsByMuscle(sessions,endISO,days=7){
+  const start=addDaysISO(endISO,-(days-1));
+  const out={};
+  (sessions||[]).filter(s=>s.date>=start&&s.date<=endISO).forEach(s=>(s.exercises||[]).forEach(e=>{
+    if(!(e.reps>0))return;
+    out[e.muscle]=(out[e.muscle]||0)+(e.sets||1);
+  }));
+  return out;
+}
+function muscleVolumeRows(program,sessions,endISO){
+  const plan=plannedSetsByMuscle(program),done=doneSetsByMuscle(sessions,endISO);
+  const muscles=[...new Set([...Object.keys(plan),...Object.keys(done)])];
+  return muscles.map(m=>({muscle:m,planned:plan[m]||0,done:done[m]||0,priority:PRIORITY_MUSCLES.includes(m)}))
+    .sort((a,b)=>(b.priority-a.priority)||(b.planned-a.planned));
+}
+
+// ── Circonferenza vita ──
+function waistStatus(plan,bwEntries,date){
+  const xs=(bwEntries||[]).filter(e=>e.waist>0&&e.date<=date).sort((a,b)=>a.date.localeCompare(b.date));
+  const start=plan.weightCheckpoints?.[0]?.date||"0000";
+  const sincePlan=xs.filter(e=>e.date>=addDaysISO(start,-14));
+  const first=sincePlan[0]||null, last=xs[xs.length-1]||null;
+  const due=!last||daysBetween(last.date,date)>=14;
+  return{first,last,due};
+}
