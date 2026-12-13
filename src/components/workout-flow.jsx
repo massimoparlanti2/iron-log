@@ -20,16 +20,16 @@ function CheckinScreen({C,S,dayName,onConfirm,onSkip}){
         <div style={{textAlign:"center",marginBottom:20}}>
           <p style={{fontSize:26,margin:"0 0 6px",lineHeight:1}}>👋</p>
           <h2 style={{...S.h2,border:"none",padding:0,textAlign:"center",marginBottom:4}}>Come stai oggi?</h2>
-          <p style={{fontSize:11,color:C.text3,margin:0}}>{dayName} · {todayISO()}</p>
+          <p style={{fontSize:13,color:C.text3,margin:0}}>{dayName} · {todayISO()}</p>
         </div>
         {items.map(({key,label,sub,val,set,lo,hi})=>(
           <div key={key} style={{...S.card,marginBottom:10}}>
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",marginBottom:4}}>
               <p style={{margin:0,fontSize:13,fontWeight:700,color:C.text}}>{label}</p>
-              <p style={{margin:0,fontSize:9,color:C.text3}}>{sub}</p>
+              <p style={{margin:0,fontSize:12,color:C.text3}}>{sub}</p>
             </div>
             <div style={{display:"flex",gap:8,justifyContent:"space-between",alignItems:"center",marginBottom:4}}>
-              <span style={{fontSize:8,color:C.text4,flexShrink:0}}>{lo}</span>
+              <span style={{fontSize:11,color:C.text4,flexShrink:0}}>{lo}</span>
               <div style={{display:"flex",gap:6,flex:1,justifyContent:"center"}}>
                 {[1,2,3,4,5].map(v=>(
                   <button key={v} onClick={()=>set(v)} style={{
@@ -41,7 +41,7 @@ function CheckinScreen({C,S,dayName,onConfirm,onSkip}){
                   }}>{v}</button>
                 ))}
               </div>
-              <span style={{fontSize:8,color:C.text4,flexShrink:0}}>{hi}</span>
+              <span style={{fontSize:11,color:C.text4,flexShrink:0}}>{hi}</span>
             </div>
             {val&&<div style={{height:4,borderRadius:2,background:C.bg4,overflow:"hidden"}}>
               <div style={{height:"100%",width:`${val*20}%`,background:scoreColor(val*20),transition:"width 0.4s",borderRadius:2}}/>
@@ -53,14 +53,14 @@ function CheckinScreen({C,S,dayName,onConfirm,onSkip}){
             <div style={{display:"flex",alignItems:"center",gap:10}}>
               <span style={{fontSize:28,lineHeight:1}}>{avgWellbeing>=4?"💪":avgWellbeing>=3?"🙂":"😓"}</span>
               <div>
-                <p style={{margin:"0 0 2px",fontSize:10,fontWeight:700,color:wellColor}}>BENESSERE: {avgWellbeing}/5</p>
-                <p style={{margin:0,fontSize:11,color:C.text2}}>{wellMsg}</p>
+                <p style={{margin:"0 0 2px",fontSize:12,fontWeight:700,color:wellColor}}>BENESSERE: {avgWellbeing}/5</p>
+                <p style={{margin:0,fontSize:13,color:C.text2}}>{wellMsg}</p>
               </div>
             </div>
           </div>
         )}
         <button
-          style={{...S.btn("red"),width:"100%",padding:16,fontSize:14,letterSpacing:2,marginBottom:8,
+          style={{...S.btn("red"),width:"100%",padding:16,fontSize:14,letterSpacing:0.6,marginBottom:8,
             background:allDone?"linear-gradient(135deg,#ef4444,#dc2626)":"transparent",
             border:allDone?"none":"1px solid #ef4444",
             color:allDone?"#fff":"#ef4444",
@@ -68,7 +68,7 @@ function CheckinScreen({C,S,dayName,onConfirm,onSkip}){
           onClick={()=>onConfirm({sonno,energia,stress,avg:avgWellbeing})}>
           {allDone?"▶ INIZIA ALLENAMENTO":"▶ INIZIA SENZA VALUTAZIONE"}
         </button>
-        <button style={{...S.btn("ghost"),width:"100%",padding:10,fontSize:11}} onClick={onSkip}>
+        <button style={{...S.btn("ghost"),width:"100%",padding:10,fontSize:13}} onClick={onSkip}>
           Salta check-in
         </button>
       </div>
@@ -116,25 +116,14 @@ function FinishPage({C,S,workoutStart,program,activeDay,logData,sessionsRef,chec
   },[]);
   const day=program.days[activeDay];
   const totalExercises=day.exercises.length;
-  const loggedCount=day.exercises.filter(ex=>logData[ex.name]?._done||(!logData[ex.name]?._skip&&parseFloat(logData[ex.name]?.weight)>0)).length;
+  const builtEx=buildSessionExercises(day,logData);
+  const loggedCount=builtEx.length;
   const completionPct=totalExercises>0?Math.round((loggedCount/totalExercises)*100):100;
   // stima automatica: MET 5.0 (forza) × peso corporeo × ore
   const bwKg=(()=>{try{const bw=db(BW_KEY);return Array.isArray(bw)&&bw.length?bw[bw.length-1].w:75;}catch(_){return 75;}})();
   const kcalEstimate=parseInt(dur)>0?Math.round(5.0*bwKg*(parseInt(dur)/60)):null;
   const save=()=>{
-    const exercises=day.exercises.filter(ex=>{
-      const d=logData[ex.name]||{};
-      if(d._skip)return false;
-      return d._done||d._touched||parseFloat(d.weight)>0||d.reps!=null;
-    }).map(ex=>{
-      const d=logData[ex.name]||{};
-      const sets=d.sets||ex.sets;
-      const setReps=Array.isArray(d.setReps)?Array.from({length:sets},(_,k)=>parseInt(d.setReps[k]??d.reps)||0):null;
-      const reps=setReps&&setReps[0]?setReps[0]:(parseInt(d.reps)||ex.minReps);
-      const out={name:ex.name,muscle:ex.muscle,sets,weight:parseFloat(String(d.weight??"").replace(",","."))||0,reps,score:d.score||3,note:d.note||""};
-      if(setReps&&new Set(setReps).size>1)out.setReps=setReps;
-      return out;
-    });    const sess={id:Date.now(),date:todayISO(),programId:program.id,programName:program.name,dayName:day.name,dayColor:day.color||null,exercises,duration:parseInt(dur)||0,kcal:parseInt(kcal)||0,note,checkin:checkinData||null};
+    const exercises=buildSessionExercises(day,logData);    const sess={id:Date.now(),date:todayISO(),programId:program.id,programName:program.name,dayName:day.name,dayColor:day.color||null,exercises,duration:parseInt(dur)||0,kcal:parseInt(kcal)||0,note,checkin:checkinData||null};
     const updated=[...sessionsRef.current,sess];
     sessionsRef.current=updated;db(SESS_KEY,updated);setSaved(true);setTimeout(()=>onDone(updated,exercises),400);
   };
@@ -142,7 +131,7 @@ function FinishPage({C,S,workoutStart,program,activeDay,logData,sessionsRef,chec
   const emoji=completionPct===100?"🏆":completionPct>=80?"💪":completionPct>=50?"⚡":"🔥";
   const msg=completionPct===100?"ALLENAMENTO COMPLETO!":completionPct>=80?"QUASI PERFETTO!":"OTTIMO LAVORO!";
   // Calcola score preview (sessione non ancora salvata)
-  const previewSess={programId:program.id,programName:program.name,dayName:day.name,exercises:day.exercises.map(ex=>{const d=logData[ex.name]||{};return{...ex,weight:parseFloat(d.weight)||0,reps:parseInt(d.reps)||ex.minReps,score:d.score||3};}),duration:iD,kcal:iK};
+  const previewSess={programId:program.id,programName:program.name,dayName:day.name,exercises:builtEx,duration:iD,kcal:iK};
   const wScore=calcWorkoutScore(previewSess,sessionsRef.current);
   const wScoreCol=scoreColor(wScore);
   const wScoreLabel=scoreLabel(wScore);
@@ -152,8 +141,8 @@ function FinishPage({C,S,workoutStart,program,activeDay,logData,sessionsRef,chec
       <div style={{...S.wrap,paddingTop:24}}>
         <div style={{textAlign:"center",marginBottom:20,animation:"fadeUp 0.5s ease forwards"}}>
           <div style={{fontSize:52,margin:"0 0 8px",lineHeight:1,filter:"drop-shadow(0 0 20px #ef444480)"}}>{emoji}</div>
-          <p style={{fontSize:22,letterSpacing:3,fontWeight:900,margin:"0 0 6px",color:C.text}}>{msg}</p>
-          <p style={{fontSize:11,color:C.text3,margin:"0 0 16px"}}>
+          <p style={{fontSize:22,letterSpacing:1,fontWeight:900,margin:"0 0 6px",color:C.text}}>{msg}</p>
+          <p style={{fontSize:13,color:C.text3,margin:"0 0 16px"}}>
             {completionPct===100?`Tutti e ${totalExercises} esercizi completati`:`${loggedCount}/${totalExercises} esercizi completati`}
           </p>
           {/* Completion ring */}
@@ -173,8 +162,8 @@ function FinishPage({C,S,workoutStart,program,activeDay,logData,sessionsRef,chec
                 <div style={{display:"inline-flex",alignItems:"center",gap:6,background:wScoreCol+"20",borderRadius:10,padding:"6px 16px",border:`1px solid ${wScoreCol}44`}}>
                   <span style={{fontSize:22,fontWeight:900,color:wScoreCol,lineHeight:1}}>{wScore}</span>
                   <div style={{textAlign:"left"}}>
-                    <p style={{margin:0,fontSize:8,color:wScoreCol,letterSpacing:1}}>SCORE</p>
-                    <p style={{margin:0,fontSize:10,fontWeight:700,color:wScoreCol}}>{wScoreLabel}</p>
+                    <p style={{margin:0,fontSize:11,color:wScoreCol,letterSpacing:0.3}}>SCORE</p>
+                    <p style={{margin:0,fontSize:12,fontWeight:700,color:wScoreCol}}>{wScoreLabel}</p>
                   </div>
                 </div>
               </div>
@@ -187,24 +176,24 @@ function FinishPage({C,S,workoutStart,program,activeDay,logData,sessionsRef,chec
             <div>
               <label style={S.lbl}>⏱ Durata (minuti)</label>
               <input type="number" inputMode="numeric" style={{...S.inp,fontSize:28,fontWeight:900,textAlign:"center",padding:"14px 8px"}} value={dur} onChange={e=>setDur(e.target.value)} placeholder="65"/>
-              {iD>0&&<p style={{margin:"4px 0 0",fontSize:9,color:C.text3,textAlign:"center"}}>{fmtDur(iD)}</p>}
+              {iD>0&&<p style={{margin:"4px 0 0",fontSize:12,color:C.text3,textAlign:"center"}}>{fmtDur(iD)}</p>}
             </div>
             <div>
               <label style={S.lbl}>🔥 Calorie (kcal)</label>
               <input type="number" inputMode="numeric" style={{...S.inp,fontSize:28,fontWeight:900,textAlign:"center",padding:"14px 8px"}} value={kcal} onChange={e=>setKcal(e.target.value)} placeholder={kcalEstimate||"400"}/>
               {kcalEstimate&&!kcal&&(
-                <p style={{margin:"4px 0 0",fontSize:9,color:"#3b82f6",textAlign:"center",cursor:"pointer"}} onClick={()=>setKcal(String(kcalEstimate))}>
+                <p style={{margin:"4px 0 0",fontSize:12,color:"#3b82f6",textAlign:"center",cursor:"pointer"}} onClick={()=>setKcal(String(kcalEstimate))}>
                   🤖 stima ~{kcalEstimate} kcal · tap per usare
                 </p>
               )}
-              {iK>0&&iD>0&&<p style={{margin:"4px 0 0",fontSize:9,color:"#f97316",textAlign:"center"}}>{(iK/iD).toFixed(0)} kcal/min</p>}
+              {iK>0&&iD>0&&<p style={{margin:"4px 0 0",fontSize:12,color:"#f97316",textAlign:"center"}}>{(iK/iD).toFixed(0)} kcal/min</p>}
             </div>
           </div>
           {(iD>0||iK>0)&&(
             <div style={{background:C.bg3,borderRadius:10,padding:"10px",marginBottom:12,display:"flex",gap:16,justifyContent:"center"}}>
-              {iD>0&&<div style={{textAlign:"center"}}><p style={{margin:0,fontSize:8,color:C.text3}}>DURATA</p><p style={{margin:0,fontSize:16,fontWeight:900,color:C.text}}>{fmtDur(iD)}</p></div>}
-              {iK>0&&<div style={{textAlign:"center"}}><p style={{margin:0,fontSize:8,color:C.text3}}>CALORIE</p><p style={{margin:0,fontSize:16,fontWeight:900,color:"#f97316"}}>{iK} kcal</p></div>}
-              {iD>0&&iK>0&&<div style={{textAlign:"center"}}><p style={{margin:0,fontSize:8,color:C.text3}}>RITMO</p><p style={{margin:0,fontSize:16,fontWeight:900,color:"#8b5cf6"}}>{(iK/iD).toFixed(0)} kcal/min</p></div>}
+              {iD>0&&<div style={{textAlign:"center"}}><p style={{margin:0,fontSize:11,color:C.text3}}>DURATA</p><p style={{margin:0,fontSize:16,fontWeight:900,color:C.text}}>{fmtDur(iD)}</p></div>}
+              {iK>0&&<div style={{textAlign:"center"}}><p style={{margin:0,fontSize:11,color:C.text3}}>CALORIE</p><p style={{margin:0,fontSize:16,fontWeight:900,color:"#f97316"}}>{iK} kcal</p></div>}
+              {iD>0&&iK>0&&<div style={{textAlign:"center"}}><p style={{margin:0,fontSize:11,color:C.text3}}>RITMO</p><p style={{margin:0,fontSize:16,fontWeight:900,color:"#8b5cf6"}}>{(iK/iD).toFixed(0)} kcal/min</p></div>}
             </div>
           )}
           <label style={S.lbl}>📝 Come è andata?</label>
@@ -212,7 +201,7 @@ function FinishPage({C,S,workoutStart,program,activeDay,logData,sessionsRef,chec
         </div>
 
         <button
-          style={{...S.btn("red"),width:"100%",padding:16,fontSize:15,letterSpacing:3,marginBottom:8,
+          style={{...S.btn("red"),width:"100%",padding:16,fontSize:15,letterSpacing:1,marginBottom:8,
             background:saved?"#10b981":"linear-gradient(135deg,#ef4444,#dc2626)",
             backgroundSize:"200% auto",transition:"all 0.3s",
             boxShadow:saved?"0 4px 20px #10b98150":"0 4px 20px #ef444450",
@@ -220,7 +209,7 @@ function FinishPage({C,S,workoutStart,program,activeDay,logData,sessionsRef,chec
           onClick={save} disabled={saved}>
           {saved?"✓ SALVATO!":"💾 SALVA ALLENAMENTO"}
         </button>
-        <button style={{...S.btn("ghost"),width:"100%",padding:12,fontSize:11}} onClick={save}>Salta statistiche</button>
+        <button style={{...S.btn("ghost"),width:"100%",padding:12,fontSize:13}} onClick={save}>Salta statistiche</button>
       </div>
     </div>
   );

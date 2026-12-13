@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ironlog-v9';
+const CACHE_NAME = 'ironlog-v10';
 const APP_SHELL = [
   './',
   './index.html',
@@ -10,16 +10,21 @@ const APP_SHELL = [
   './src/core/constants.js',
   './src/core/metrics.js',
   './src/core/plan.js',
+  './src/core/cloud.js',
   './src/ui/theme.js',
   './src/components/charts.jsx',
   './src/components/activity.jsx',
   './src/components/workout.jsx',
+  './src/components/photos.jsx',
   './src/components/body.jsx',
   './src/components/navigation.jsx',
   './src/components/week-summary.jsx',
   './src/components/advanced-analysis.jsx',
   './src/components/workout-flow.jsx',
+  './src/components/workout-log.jsx',
   './src/components/plan-editor.jsx',
+  './src/components/food.jsx',
+  './src/components/cloud-card.jsx',
   './src/components/today.jsx',
   './src/app.jsx',
   'https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js',
@@ -67,6 +72,10 @@ self.addEventListener('fetch', event => {
     );
     return;
   }
+
+  // Solo le librerie dalle CDN vanno in cache; API esterne (Open Food Facts, Firebase) passano dirette.
+  const CDN_HOSTS = ['cdnjs.cloudflare.com', 'www.gstatic.com'];
+  if (!CDN_HOSTS.includes(url.hostname)) return;
 
   // Librerie dalla CDN: prima la cache.
   event.respondWith(

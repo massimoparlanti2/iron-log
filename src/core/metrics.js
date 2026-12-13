@@ -784,8 +784,11 @@ function formatShareExercise(e){
   const sets=e.sets||1;
   const reps=e.reps||0;
   const load=e.weight>0?`${e.weight}kg`:"BW";
+  if(Array.isArray(e.setWeights)&&e.setWeights.length){
+    return `${e.name}: ${e.setWeights.map((w,k)=>`${w}×${Array.isArray(e.setReps)?e.setReps[k]:reps}`).join(", ")}${e.substitutedFor?` (al posto di ${e.substitutedFor})`:""}`;
+  }
   const setText=Array.isArray(e.setReps)&&e.setReps.length?e.setReps.join("/"):sets>1?`${sets}x${reps}`:`${reps} rep`;
-  return `${e.name}: ${setText} @ ${load}`;
+  return `${e.name}: ${setText} @ ${load}${e.substitutedFor?` (al posto di ${e.substitutedFor})`:""}`;
 }
 
 function formatDailyShareText(stats){
@@ -859,7 +862,13 @@ function localISO(input=new Date()){
 }
 function todayISO(){return localISO(new Date());}
 function fmtDur(m){if(!m)return"—";const h=Math.floor(m/60),r=m%60;return h?`${h}h ${r}m`:`${m}min`;}
-function sessionVol(s){return s.exercises.reduce((t,e)=>t+(Array.isArray(e.setReps)?e.setReps.reduce((a,r)=>a+r,0):(e.sets||1)*e.reps)*e.weight,0);}
+function exVol(e){
+  const n=e.sets||1;
+  let t=0;
+  for(let k=0;k<n;k++){const r=Array.isArray(e.setReps)?(e.setReps[k]??e.reps):e.reps;const w=Array.isArray(e.setWeights)?(e.setWeights[k]??e.weight):e.weight;t+=(r||0)*(w||0);}
+  return t;
+}
+function sessionVol(s){return s.exercises.reduce((t,e)=>t+exVol(e),0);}
 function oneRM(w,r){return r<=1?w:Math.round(w*(1+r/30));}
 function bmi(kg,cm){return cm>0?Math.round(kg/(cm/100)**2*10)/10:0;}
 function getRecords(sessions){
