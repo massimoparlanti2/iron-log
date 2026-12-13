@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ironlog-v5';
+const CACHE_NAME = 'ironlog-v6';
 const APP_SHELL = [
   './',
   './index.html',
@@ -9,6 +9,7 @@ const APP_SHELL = [
   './src/pwa.js',
   './src/core/constants.js',
   './src/core/metrics.js',
+  './src/core/plan.js',
   './src/ui/theme.js',
   './src/components/charts.jsx',
   './src/components/activity.jsx',
@@ -18,6 +19,7 @@ const APP_SHELL = [
   './src/components/week-summary.jsx',
   './src/components/advanced-analysis.jsx',
   './src/components/workout-flow.jsx',
+  './src/components/today.jsx',
   './src/app.jsx',
   'https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js',
@@ -44,24 +46,36 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
+  const url = new URL(event.request.url);
+  const sameOrigin = url.origin === self.location.origin;
 
-  event.respondWith(
-    caches.match(event.request).then(cached => {
-      if (cached) return cached;
-
-      return fetch(event.request)
+  // File dell'app: prima la rete (così gli aggiornamenti arrivano subito), poi la cache offline.
+  if (sameOrigin) {
+    event.respondWith(
+      fetch(event.request)
         .then(response => {
-          const copy = response.clone();
-          if (response.ok || response.type === 'opaque') {
+          if (response.ok) {
+            const copy = response.clone();
             caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
           }
           return response;
         })
-        .catch(() => {
-          if (event.request.mode === 'navigate') return caches.match('./index.html');
-          return caches.match('./');
-        });
-    })
+        .catch(() => caches.match(event.request).then(cached =>
+          cached || (event.request.mode === 'navigate' ? caches.match('./index.html') : undefined)
+        ))
+    );
+    return;
+  }
+
+  // Librerie dalla CDN: prima la cache.
+  event.respondWith(
+    caches.match(event.request).then(cached => cached || fetch(event.request).then(response => {
+      const copy = response.clone();
+      if (response.ok || response.type === 'opaque') {
+        caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
+      }
+      return response;
+    }))
   );
 });
 
