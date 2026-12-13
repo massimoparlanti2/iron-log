@@ -139,7 +139,7 @@ function GymTracker(){
   const resumeDraft=(d)=>{
     const idx=program?.id===d.programId?d.activeDay:null;
     if(idx===null||!program.days[idx]){clearDraft();return;}
-    setActiveDay(idx);setLogData(d.logData||{});setWorkoutStart(d.workoutStart||Date.now());setOpenEx({});setView("log");
+    setActiveDay(idx);setLogData(normalizeLog(program.days[idx],d.logData||{},sessions));setWorkoutStart(d.workoutStart||Date.now());setOpenEx({});setView("log");
   };
 
   const toggleTheme=()=>{
@@ -199,12 +199,7 @@ function GymTracker(){
     if(!program?.days?.[di])return;
     setActiveDay(di);
     const day=program.days[di];
-    const prefilled={};
-    day.exercises.forEach(ex=>{
-      const sg=getSmartSuggestion(ex,sessions,day.name);
-      if(sg){prefilled[ex.name]={weight:sg.nw,reps:sg.nr};}
-    });
-    setLogData(prefilled);
+    setLogData(initLogForDay(day,sessions));
     setOpenEx({});
     setCheckinData(null);
     setWorkoutStart(Date.now());
@@ -357,8 +352,8 @@ function GymTracker(){
   const dayColorMap={};
   programs.forEach(p=>(p.days||[]).forEach((d,i)=>{dayColorMap[`${p.id}:${d.name}`]=d.color||DAY_COLORS[i%DAY_COLORS.length];dayColorMap[d.name]=dayColorMap[d.name]||d.color||DAY_COLORS[i%DAY_COLORS.length];}));
 
-  const Toast=()=>toast?<div style={{position:"fixed",bottom:90,left:"50%",transform:"translateX(-50%)",background:toast.col,color:"#fff",padding:"10px 20px",borderRadius:10,zIndex:9999,fontSize:12,letterSpacing:1,boxShadow:"0 4px 20px #0008",whiteSpace:"nowrap"}}>{toast.msg}</div>:null;
-  const PRBanner=()=>newPR?<div className="pr-pop" style={{position:"fixed",top:"max(60px,env(safe-area-inset-top))",left:"50%",background:"linear-gradient(135deg,#f59e0b,#ef4444)",color:"#fff",padding:"10px 20px",borderRadius:12,zIndex:9998,textAlign:"center",boxShadow:"0 4px 24px #000a",minWidth:190}}><p style={{margin:0,fontSize:10,letterSpacing:2,opacity:0.85}}>🏆 NUOVO RECORD</p><p style={{margin:0,fontSize:17,fontWeight:900}}>{newPR.name}</p><p style={{margin:0,fontSize:13}}>{newPR.weight} kg</p></div>:null;
+  const Toast=()=>toast?<div style={{position:"fixed",bottom:90,left:"50%",transform:"translateX(-50%)",background:toast.col,color:"#fff",padding:"10px 20px",borderRadius:10,zIndex:9999,fontSize:12,letterSpacing:0.3,boxShadow:"0 4px 20px #0008",whiteSpace:"nowrap"}}>{toast.msg}</div>:null;
+  const PRBanner=()=>newPR?<div className="pr-pop" style={{position:"fixed",top:"max(60px,env(safe-area-inset-top))",left:"50%",background:"linear-gradient(135deg,#f59e0b,#ef4444)",color:"#fff",padding:"10px 20px",borderRadius:12,zIndex:9998,textAlign:"center",boxShadow:"0 4px 24px #000a",minWidth:190}}><p style={{margin:0,fontSize:12,letterSpacing:0.6,opacity:0.85}}>🏆 NUOVO RECORD</p><p style={{margin:0,fontSize:17,fontWeight:900}}>{newPR.name}</p><p style={{margin:0,fontSize:13}}>{newPR.weight} kg</p></div>:null;
 
   const Header=({title,right})=>(
     <header style={S.hdr}>
@@ -373,8 +368,8 @@ function GymTracker(){
   if(view==="loading")return(
     <div style={{...S.app,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",minHeight:"100vh"}}>
       <div style={{fontSize:42,marginBottom:12,animation:"pulse 1.5s infinite"}}>⚡</div>
-      <p style={{color:"#ef4444",letterSpacing:8,fontSize:18,fontWeight:900,margin:"0 0 6px"}}>IRON LOG</p>
-      <p style={{color:C.text3,letterSpacing:3,fontSize:9,margin:0}}>CARICAMENTO...</p>
+      <p style={{color:"#ef4444",letterSpacing:2,fontSize:18,fontWeight:900,margin:"0 0 6px"}}>IRON LOG</p>
+      <p style={{color:C.text3,letterSpacing:1,fontSize:12,margin:0}}>CARICAMENTO...</p>
     </div>
   );
 
@@ -407,159 +402,17 @@ function GymTracker(){
 
   if(view==="log"&&activeDay!==null&&program){
     const day=program.days[activeDay];
-    const dayCol=dayColorMap[day.name]||"#ef4444";
-    const prevRec=getRecords(sessionsRef.current);
-    const doneCount=day.exercises.filter(ex=>logData[ex.name]?._done).length;
-    const skipCount=day.exercises.filter(ex=>logData[ex.name]?._skip).length;
-    const total=day.exercises.length;
-    const setEx=(name,patch)=>setLogData(d=>({...d,[name]:{...d[name],...patch}}));
-    const num=v=>{const x=parseFloat(String(v??"").replace(",","."));return isNaN(x)?0:x;};
-    const round2=v=>Math.round(v*100)/100;
-    const stepBtn={width:40,height:44,borderRadius:10,border:`1px solid ${C.border2}`,background:C.bg3,color:C.text,fontSize:20,fontWeight:700,cursor:"pointer",fontFamily:"inherit",flexShrink:0};
-    const finish=()=>{
-      if(doneCount===0&&!window.confirm("Non hai segnato nessun esercizio come fatto. Salvo comunque con i valori inseriti?"))return;
-      setView("finish");
-    };
+    const dayCol=dayColorMap[day.name]||day.color||"#ef4444";
+    const anyDone=day.exercises.some(ex=>(logData[ex.name]?.sets||[]).some(x=>x.done));
     return(
-      <div style={S.app}><Toast/><PRBanner/>
-        <header style={{...S.hdr,borderBottomColor:dayCol}}>
-          <div style={{minWidth:0}}><h1 style={{...S.logo,color:dayCol,fontSize:16}}>{day.name}</h1><p style={{margin:0,fontSize:9,color:C.text3}}>{doneCount}/{total} fatti{skipCount?` · ${skipCount} saltati`:""}</p></div>
-          <div style={{display:"flex",gap:10,alignItems:"center"}}>
-            {workoutStart&&<WorkoutClock startTime={workoutStart} C={C}/>}
-            <button style={S.btn("ghost")} onClick={()=>{if(window.confirm("Uscire dall'allenamento? I dati inseriti andranno persi.")){clearDraft();setActiveDay(null);setWorkoutStart(null);setView("oggi");}}}>✕</button>
-          </div>
-        </header>
-        <div style={{height:4,background:C.bg4}}><div style={{height:"100%",width:`${total?((doneCount+skipCount)/total)*100:0}%`,background:dayCol,transition:"width 0.4s"}}/></div>
-        <RestTimer C={C} S={S} sticky={true} trigger={restTrigger}/>
-        <div style={S.wrap}>
-          {day.exercises.map((ex,i)=>{
-            const sg=getSmartSuggestion(ex,sessions,day.name);
-            const cur=logData[ex.name]||{};
-            const pr=prevRec[ex.name];
-            const curW=num(cur.weight), curR=parseInt(cur.reps)||0;
-            const isNewPR=curW>0&&pr&&curW>pr.weight;
-            const sets=cur.sets||ex.sets;
-            const step=ex.step||2.5;
-            const collapsed=(cur._done||cur._skip)&&!openEx[ex.name];
-            const isFirstOfMuscle=i===day.exercises.findIndex(e=>e.muscle===ex.muscle);
-            const workWeight=curW||sg?.nw||0;
-            const warmup=isFirstOfMuscle&&workWeight>=10?Math.round(workWeight*0.6/2.5)*2.5:null;
-            if(collapsed)return(
-              <div key={i} onClick={()=>setOpenEx(o=>({...o,[ex.name]:true}))} style={{...S.card,padding:"10px 14px",display:"flex",justifyContent:"space-between",alignItems:"center",cursor:"pointer",opacity:cur._skip?0.5:1,borderLeft:`3px solid ${cur._skip?C.border2:"#10b981"}`}}>
-                <span style={{fontSize:13,fontWeight:700,color:C.text}}>{cur._skip?"⏭":"✅"} {ex.name}</span>
-                <span style={{fontSize:12,fontWeight:800,color:cur._skip?C.text3:"#10b981"}}>{cur._skip?"saltato":`${cur.setReps&&new Set(cur.setReps.map(String)).size>1?cur.setReps.join("/"):`${sets}×${curR}`} @ ${curW}kg`}{isNewPR?" 🏆":""}</span>
-              </div>
-            );
-            return(
-              <div key={i} style={{...S.card,borderLeft:`3px solid ${MUSCLE_COLORS[ex.muscle]||dayCol}`}}>
-                <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:8,marginBottom:8}}>
-                  <div style={{minWidth:0}}>
-                    <p style={{margin:0,fontSize:16,fontWeight:800,color:C.text}}>{ex.name}{isNewPR&&<span style={{fontSize:9,background:"#f59e0b",color:"#000",borderRadius:4,padding:"1px 5px",marginLeft:6,fontWeight:700}}>🏆 PR</span>}</p>
-                    <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap",marginTop:3}}>
-                      <span style={S.tag(ex.muscle)}>{ex.muscle}</span>
-                      <span style={{fontSize:10,color:C.text3}}>range {ex.minReps}–{ex.maxReps}</span>
-                      {pr&&<span style={{fontSize:10,color:C.text3}}>🏆 {pr.weight}kg</span>}
-                    </div>
-                  </div>
-                  <div style={{display:"flex",alignItems:"center",gap:2,background:C.bg3,borderRadius:8,border:`1px solid ${C.border2}`,flexShrink:0}}>
-                    <button onClick={()=>setEx(ex.name,{sets:Math.max(1,sets-1)})} style={{background:"none",border:"none",color:C.text2,fontSize:16,padding:"6px 8px",cursor:"pointer"}}>−</button>
-                    <span style={{fontSize:12,fontWeight:800,color:C.text}}>{sets} serie</span>
-                    <button onClick={()=>setEx(ex.name,{sets:sets+1})} style={{background:"none",border:"none",color:C.text2,fontSize:16,padding:"6px 8px",cursor:"pointer"}}>+</button>
-                  </div>
-                </div>
-                {sg?(
-                  <div style={{background:sg.badge+"14",border:`1px solid ${sg.badge}33`,borderRadius:8,padding:"6px 10px",marginBottom:10,display:"flex",justifyContent:"space-between",gap:8,alignItems:"center"}}>
-                    <div style={{minWidth:0}}>
-                      <p style={{margin:0,fontSize:9,fontWeight:800,color:sg.badge,letterSpacing:1}}>{sg.action}</p>
-                      <p style={{margin:0,fontSize:10,color:C.text2}}>Ultima: {sg.lw}kg × {sg.lr} · {sg.detail}</p>
-                    </div>
-                    <span style={{fontSize:15,fontWeight:900,color:sg.badge,whiteSpace:"nowrap"}}>{sg.nw}×{sg.nr}</span>
-                  </div>
-                ):<p style={{margin:"0 0 10px",fontSize:10,color:C.text3}}>Prima volta: scegli un carico con cui arrivi a {ex.minReps}–{ex.maxReps} ripetizioni.</p>}
-                {warmup&&<p style={{margin:"0 0 10px",fontSize:10,color:"#f59e0b"}}>🔥 Riscaldamento: 1 serie da {warmup}kg × 10–12</p>}
-                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:10}}>
-                  {[["KG",cur.weight,step,"weight","decimal"],["RIP",cur.reps,1,"reps","numeric"]].map(([lab,val,inc,key,mode])=>(
-                    <div key={key}>
-                      <label style={{...S.lbl,textAlign:"center"}}>{lab}</label>
-                      <div style={{display:"flex",gap:4,alignItems:"center"}}>
-                        <button style={stepBtn} onClick={()=>{const v=Math.max(0,round2(num(val)-inc));setEx(ex.name,{[key]:String(v),_touched:true,...(key==="reps"?{setReps:Array.from({length:sets},(_,k)=>cur.setDone?.[k]?(cur.setReps?.[k]??v):v)}:{})});}}>−</button>
-                        <input type="number" inputMode={mode} value={val??""} placeholder={key==="weight"?String(sg?.nw??0):String(sg?.nr??ex.minReps)}
-                          onChange={e=>setEx(ex.name,{[key]:e.target.value,_touched:true,...(key==="reps"?{setReps:Array.from({length:sets},(_,k)=>cur.setDone?.[k]?(cur.setReps?.[k]??e.target.value):e.target.value)}:{})})}
-                          style={{...S.inp,padding:"10px 2px",fontSize:20,fontWeight:900,textAlign:"center",minWidth:0,borderColor:key==="weight"&&isNewPR?"#f59e0b":C.border2}}/>
-                        <button style={stepBtn} onClick={()=>{const v=round2(num(val)+inc);setEx(ex.name,{[key]:String(v),_touched:true,...(key==="reps"?{setReps:Array.from({length:sets},(_,k)=>cur.setDone?.[k]?(cur.setReps?.[k]??v):v)}:{})});}}>+</button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                {/* Serie una per una */}
-                <div style={{background:C.bg3,borderRadius:10,padding:"6px 8px",marginBottom:10}}>
-                  {Array.from({length:sets},(_,si)=>{
-                    const defR=cur.reps??(sg?.nr??ex.minReps);
-                    const r=cur.setReps?.[si]??defR;
-                    const isDone=!!cur.setDone?.[si];
-                    const setRep=(v)=>{const arr=Array.from({length:sets},(_,k)=>cur.setReps?.[k]??defR);arr[si]=v;setEx(ex.name,{setReps:arr,_touched:true});};
-                    return(
-                      <div key={si} style={{display:"flex",alignItems:"center",gap:8,padding:"4px 0",borderTop:si?`1px solid ${C.border}`:"none"}}>
-                        <span style={{fontSize:10,color:C.text3,width:46,flexShrink:0}}>Serie {si+1}</span>
-                        <span style={{fontSize:11,color:C.text2,width:52,flexShrink:0}}>{cur.weight??sg?.nw??0} kg</span>
-                        <button onClick={()=>setRep(Math.max(0,(parseInt(r)||0)-1))} style={{background:"none",border:"none",color:C.text2,fontSize:18,padding:"0 6px",cursor:"pointer"}}>−</button>
-                        <span style={{fontSize:15,fontWeight:900,color:isDone?"#10b981":C.text,minWidth:26,textAlign:"center"}}>{r}</span>
-                        <button onClick={()=>setRep((parseInt(r)||0)+1)} style={{background:"none",border:"none",color:C.text2,fontSize:18,padding:"0 6px",cursor:"pointer"}}>+</button>
-                        <span style={{fontSize:9,color:C.text4,flex:1}}>rip</span>
-                        <button aria-label={`Serie ${si+1} fatta`} onClick={()=>{
-                          const done=Array.from({length:sets},(_,k)=>!!cur.setDone?.[k]);done[si]=!done[si];
-                          const reps=Array.from({length:sets},(_,k)=>cur.setReps?.[k]??defR);
-                          const all=done.every(Boolean);
-                          const patch={setDone:done,setReps:reps,_touched:true};
-                          if(cur.weight==null&&sg)patch.weight=String(sg.nw);
-                          if(cur.reps==null)patch.reps=String(defR);
-                          if(all){patch._done=true;patch._skip=false;}
-                          setEx(ex.name,patch);
-                          if(done[si]){
-                            const remaining=day.exercises.filter(e=>e.name!==ex.name&&!logData[e.name]?._done&&!logData[e.name]?._skip).length;
-                            if(!all||remaining>0)setRestTrigger({secs:isCompound(ex)?150:90,id:Date.now()});
-                            if(all)setOpenEx(o=>({...o,[ex.name]:false}));
-                          }
-                        }} style={{width:38,height:34,borderRadius:8,cursor:"pointer",fontSize:15,fontWeight:900,fontFamily:"inherit",
-                          border:`1.5px solid ${isDone?"#10b981":C.border2}`,background:isDone?"#10b981":"transparent",color:isDone?"#fff":C.text3}}>✓</button>
-                      </div>
-                    );
-                  })}
-                </div>
-                <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:10}}>
-                  <span style={{fontSize:9,color:C.text3,flexShrink:0}}>Fatica</span>
-                  {[[2,"Facile"],[3,"Giusto"],[4,"Duro"],[5,"Troppo"]].map(([v,l])=>(
-                    <button key={v} onClick={()=>setEx(ex.name,{score:cur.score===v?undefined:v})} style={{flex:1,padding:"7px 2px",borderRadius:7,fontSize:10,fontWeight:700,cursor:"pointer",fontFamily:"inherit",
-                      border:`1px solid ${cur.score===v?SCORE_COLORS[v]:C.border2}`,background:cur.score===v?SCORE_COLORS[v]+"22":"transparent",color:cur.score===v?SCORE_COLORS[v]:C.text3}}>{l}</button>
-                  ))}
-                  <button onClick={()=>setEx(ex.name,{_note:!cur._note})} style={{background:"none",border:"none",fontSize:15,cursor:"pointer",padding:"0 2px",opacity:cur.note?1:0.5}}>📝</button>
-                </div>
-                {(cur._note||cur.note)&&<input style={{...S.inp,fontSize:12,padding:"8px 10px",marginBottom:10}} placeholder="Note esercizio..." value={cur.note||""} onChange={e=>setEx(ex.name,{note:e.target.value})}/>}
-                <div style={{display:"grid",gridTemplateColumns:"1fr 3fr",gap:8}}>
-                  <button style={{...S.btn("ghost"),padding:12,fontSize:10}} onClick={()=>{setEx(ex.name,{_skip:true,_done:false});setOpenEx(o=>({...o,[ex.name]:false}));}}>SALTA</button>
-                  <button style={{...S.btn("red"),padding:12,fontSize:12,background:"#10b981"}} onClick={()=>{
-                    const patch={_done:true,_skip:false,setDone:Array.from({length:sets},()=>true)};
-                    if(cur.weight==null&&sg)patch.weight=String(sg.nw);
-                    if(cur.reps==null)patch.reps=String(sg?.nr??ex.minReps);
-                    setEx(ex.name,patch);setOpenEx(o=>({...o,[ex.name]:false}));
-                    const remaining=day.exercises.filter(e=>e.name!==ex.name&&!logData[e.name]?._done&&!logData[e.name]?._skip).length;
-                    if(remaining>0)setRestTrigger({secs:isCompound(ex)?150:90,id:Date.now()});
-                  }}>✓ TUTTE FATTE</button>
-                </div>
-              </div>
-            );
-          })}
-          <button style={{...S.btn("red"),width:"100%",padding:16,fontSize:13,letterSpacing:2,marginTop:4,background:doneCount+skipCount>=total?"linear-gradient(135deg,#ef4444,#dc2626)":C.acc}} onClick={finish}>
-            🏁 TERMINA ALLENAMENTO
-          </button>
-          <p style={{margin:"8px 0 0",fontSize:9,color:C.text4,textAlign:"center"}}>Spunta ogni serie: il recupero parte da solo. La fatica è facoltativa.</p>
-        </div>
-        <TabBar view="log" setView={(v)=>{
-          if(v!=="log"&&v!=="finish"){
-            setView(v); // la bozza resta salvata: la riprendi da OGGI
-          }else setView(v);
-        }} C={C}/>
-      </div>
+      <WorkoutLogScreen C={C} S={S} day={day} dayCol={dayCol} logData={logData} setLogData={setLogData}
+        sessions={sessions} prevRec={getRecords(sessionsRef.current)} workoutStart={workoutStart}
+        restTrigger={restTrigger} setRestTrigger={setRestTrigger}
+        Toast={<Toast/>} PRBanner={<PRBanner/>}
+        onExit={()=>{if(window.confirm("Uscire dall'allenamento? I dati inseriti andranno persi.")){clearDraft();setActiveDay(null);setWorkoutStart(null);setView("oggi");}}}
+        onFinish={()=>{if(!anyDone&&!window.confirm("Non hai spuntato nessuna serie. Salvo comunque con i valori inseriti?"))return;setView("finish");}}
+        TabBarEl={<TabBar view="log" setView={setView} C={C}/>}
+      />
     );
   }
 
@@ -588,14 +441,14 @@ function GymTracker(){
           {/* Stat pillole sempre visibili */}
           <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:6,marginBottom:10}}>
             {[["🔥 STREAK",`${streak}w`,"#ef4444"],["📊 SESSIONI",""+sessions.length,C.text],["🏆 PR",""+Object.keys(records).length,"#f59e0b"]].map(([l,v,col])=>(
-              <div key={l} style={{...S.card,textAlign:"center",padding:"9px 4px",marginBottom:0}}><p style={{margin:"0 0 1px",fontSize:7,color:C.text3,letterSpacing:1}}>{l}</p><p style={{margin:0,fontSize:17,fontWeight:900,color:col}}>{v}</p></div>
+              <div key={l} style={{...S.card,textAlign:"center",padding:"9px 4px",marginBottom:0}}><p style={{margin:"0 0 1px",fontSize:10,color:C.text3,letterSpacing:0.3}}>{l}</p><p style={{margin:0,fontSize:17,fontWeight:900,color:col}}>{v}</p></div>
             ))}
           </div>
 
           {/* Tab bar storico */}
           <div style={{display:"flex",gap:3,marginBottom:12,background:C.bg3,borderRadius:10,padding:4}}>
             {htabs.map(([k,icon])=>(
-              <button key={k} onClick={()=>setHtab(k)} style={{flex:1,padding:"7px 2px",borderRadius:8,border:"none",background:htab===k?C.bg2:"transparent",color:htab===k?C.text:C.text3,fontSize:9,fontWeight:htab===k?700:400,cursor:"pointer",fontFamily:"inherit",letterSpacing:0.3,transition:"all 0.15s"}}>
+              <button key={k} onClick={()=>setHtab(k)} style={{flex:1,padding:"7px 2px",borderRadius:8,border:"none",background:htab===k?C.bg2:"transparent",color:htab===k?C.text:C.text3,fontSize:12,fontWeight:htab===k?700:400,cursor:"pointer",fontFamily:"inherit",letterSpacing:0.2,transition:"all 0.15s"}}>
                 {icon} {k.toUpperCase()}
               </button>
             ))}
@@ -620,11 +473,11 @@ function GymTracker(){
             <div className="fade-up">
               <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:6,marginBottom:10}}>
                 {[["⏱ TEMPO",fmtDur(totMins)],["🔥 KCAL",totKcal?totKcal.toLocaleString():"—"],["⌀ DURATA",fmtDur(avgDur)]].map(([l,v])=>(
-                  <div key={l} style={{...S.card,textAlign:"center",padding:"9px 4px",marginBottom:0}}><p style={{margin:"0 0 1px",fontSize:7,color:C.text3,letterSpacing:1}}>{l}</p><p style={{margin:0,fontSize:12,fontWeight:900,color:C.text}}>{v}</p></div>
+                  <div key={l} style={{...S.card,textAlign:"center",padding:"9px 4px",marginBottom:0}}><p style={{margin:"0 0 1px",fontSize:10,color:C.text3,letterSpacing:0.3}}>{l}</p><p style={{margin:0,fontSize:12,fontWeight:900,color:C.text}}>{v}</p></div>
                 ))}
               </div>
               {wkDelta!==null&&<div style={{...S.card,display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10}}>
-                <p style={{margin:0,fontSize:10,color:C.text2}}>Volume sett. corrente vs scorsa</p>
+                <p style={{margin:0,fontSize:12,color:C.text2}}>Volume sett. corrente vs scorsa</p>
                 <span style={{fontSize:20,fontWeight:900,color:wkDelta>=0?"#10b981":"#ef4444"}}>{wkDelta>=0?"+":""}{wkDelta}%</span>
               </div>}
               <div style={S.card}><WeekCalendar sessions={sessions} program={program} actEntries={actEntries} C={C} offset={calOffset} setOffset={setCalOffset}/></div>
@@ -642,27 +495,28 @@ function GymTracker(){
               <PRHallOfFame sessions={sessions} program={program} C={C} S={S}/>
               <h2 style={{...S.h2,marginTop:12}}>PROGRESSIONE</h2>
               {allExNames.length===0&&<p style={{color:C.text4,textAlign:"center",fontSize:12,padding:"20px 0"}}>Nessuna sessione ancora</p>}
-              {allExNames.map(name=><ExerciseRow key={name} name={name} sessions={sessions} goal={goals[name]} onGoalChange={setGoal} records={records} C={C} S={S}/>)}
+              {allExNames.map(name=><ExerciseRow key={name} name={name} sessions={sessions} goal={goals[name]} onGoalChange={setGoal} records={records} plan={plan} C={C} S={S}/>)}
             </div>
           )}
 
           {/* ── LOG ── */}
           {htab==="log"&&(
             <div className="fade-up">
+              <CloudBackupCard C={C} S={S} notify={notify}/>
               {/* Export */}
               <div style={{...S.card,marginBottom:10}}>
-                <p style={{fontSize:9,letterSpacing:2,color:C.text3,margin:"0 0 12px"}}>📦 ESPORTA & IMPORTA</p>
-                <p style={{fontSize:8,letterSpacing:2,color:C.text3,margin:"0 0 6px"}}>BACKUP COMPLETO</p>
+                <p style={{fontSize:12,letterSpacing:0.6,color:C.text3,margin:"0 0 12px"}}>📦 ESPORTA & IMPORTA</p>
+                <p style={{fontSize:11,letterSpacing:0.6,color:C.text3,margin:"0 0 6px"}}>BACKUP COMPLETO</p>
                 <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:12}}>
-                  <button style={{...S.btn("red"),padding:"11px 8px",fontSize:10}} onClick={exportAllJSON}>⬇ JSON Backup</button>
-                  <label style={{padding:"11px 8px",fontSize:10,textAlign:"center",cursor:"pointer",display:"block",borderRadius:8,border:`1px solid ${C.border2}`,color:C.text3,fontFamily:"inherit"}}>
+                  <button style={{...S.btn("red"),padding:"11px 8px",fontSize:12}} onClick={exportAllJSON}>⬇ JSON Backup</button>
+                  <label style={{padding:"11px 8px",fontSize:12,textAlign:"center",cursor:"pointer",display:"block",borderRadius:8,border:`1px solid ${C.border2}`,color:C.text3,fontFamily:"inherit"}}>
                     ⬆ Importa JSON<input type="file" accept=".json" onChange={importJSON} style={{display:"none"}}/>
                   </label>
                 </div>
-                <p style={{fontSize:8,letterSpacing:2,color:C.text3,margin:"0 0 6px"}}>ESPORTA CSV</p>
+                <p style={{fontSize:11,letterSpacing:0.6,color:C.text3,margin:"0 0 6px"}}>ESPORTA CSV</p>
                 <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6}}>
                   {[["🏋 Allenamenti",exportSessionsCSV,sessions.length>0],["⚖ Corpo",exportBodyCSV,bwEntries.length>0],["🍎 Nutrizione",exportNutrCSV,Object.keys(nutrEntries).length>0],["🔥 Bilancio",exportCalCSV,Object.keys(tdeeEntries).length>0||Object.keys(nutrEntries).length>0],["🏃 Attività",exportActivitiesCSV,Object.keys(actEntries).length>0]].map(([label,fn,hasData])=>(
-                    <button key={label} onClick={fn} disabled={!hasData} style={{padding:"9px 6px",fontSize:10,borderRadius:8,border:`1px solid ${C.border2}`,background:"transparent",color:hasData?C.text2:C.text4,cursor:hasData?"pointer":"default",opacity:hasData?1:0.35,fontFamily:"inherit",textAlign:"left"}}>{label}</button>
+                    <button key={label} onClick={fn} disabled={!hasData} style={{padding:"9px 6px",fontSize:12,borderRadius:8,border:`1px solid ${C.border2}`,background:"transparent",color:hasData?C.text2:C.text4,cursor:hasData?"pointer":"default",opacity:hasData?1:0.35,fontFamily:"inherit",textAlign:"left"}}>{label}</button>
                   ))}
                 </div>
               </div>
@@ -672,8 +526,8 @@ function GymTracker(){
                 <div style={{...S.card,textAlign:"center",padding:"32px 20px",borderStyle:"dashed",borderColor:C.border2}}>
                   <div style={{fontSize:42,marginBottom:12,opacity:0.5}}>🏋</div>
                   <p style={{margin:"0 0 6px",fontSize:15,fontWeight:700,color:C.text}}>Nessun allenamento ancora</p>
-                  <p style={{margin:"0 0 18px",fontSize:11,color:C.text3,lineHeight:1.5}}>Vai su WORKOUT e premi ▶ INIZIA per registrare la tua prima sessione.</p>
-                  <button style={{...S.btn("red"),padding:"10px 24px",fontSize:11}} onClick={()=>setView("workout")}>→ VAI A WORKOUT</button>
+                  <p style={{margin:"0 0 18px",fontSize:13,color:C.text3,lineHeight:1.5}}>Vai su WORKOUT e premi ▶ INIZIA per registrare la tua prima sessione.</p>
+                  <button style={{...S.btn("red"),padding:"10px 24px",fontSize:13}} onClick={()=>setView("workout")}>→ VAI A WORKOUT</button>
                 </div>
               )}
               {sessions.length>0&&<HistoryLogFilter sessions={sessions} weekGroups={weekGroups} program={program} actEntries={actEntries} deleteSession={deleteSession} setEditingSession={setEditingSession} C={C} S={S}/>}
@@ -750,11 +604,11 @@ function GymTracker(){
           <div className="fade-up">
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,marginBottom:12}}>
               <h2 style={{...S.h2,marginBottom:0}}>SCHEDE ALLENAMENTO</h2>
-              <button style={{...S.btn("red"),padding:"8px 12px",fontSize:9,whiteSpace:"nowrap"}} onClick={startNewProgram}>+ NUOVA</button>
+              <button style={{...S.btn("red"),padding:"8px 12px",fontSize:12,whiteSpace:"nowrap"}} onClick={startNewProgram}>+ NUOVA</button>
             </div>
             {programs.length>0&&(
               <div style={{...S.card,padding:"10px 12px",marginBottom:10}}>
-                <p style={{margin:"0 0 8px",fontSize:8,letterSpacing:2,color:C.text3}}>ARCHIVIO SCHEDE</p>
+                <p style={{margin:"0 0 8px",fontSize:11,letterSpacing:0.6,color:C.text3}}>ARCHIVIO SCHEDE</p>
                 <div style={{display:"grid",gridTemplateColumns:"1fr",gap:6}}>
                   {programs.map(p=>{
                     const active=p.id===activeProgramId;
@@ -764,10 +618,10 @@ function GymTracker(){
                       <button key={p.id} onClick={()=>setViewProgramId(p.id)} style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,textAlign:"left",borderRadius:8,border:`1px solid ${selected?"#ef4444":C.border2}`,background:selected?"#ef444418":C.bg3,padding:"9px 10px",cursor:"pointer",fontFamily:"inherit"}}>
                         <div style={{minWidth:0}}>
                           <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:2}}>
-                            <span style={{fontSize:11,fontWeight:900,color:active?"#10b981":C.text}}>{p.name}</span>
-                            {active&&<span style={{fontSize:7,color:"#10b981",border:"1px solid #10b98155",borderRadius:4,padding:"1px 5px"}}>ATTIVA</span>}
+                            <span style={{fontSize:13,fontWeight:900,color:active?"#10b981":C.text}}>{p.name}</span>
+                            {active&&<span style={{fontSize:10,color:"#10b981",border:"1px solid #10b98155",borderRadius:4,padding:"1px 5px"}}>ATTIVA</span>}
                           </div>
-                          <p style={{margin:0,fontSize:8,color:C.text4}}>{p.startedAt||p.createdAt||"—"}{p.endedAt?` → ${p.endedAt}`:""} · {cnt} allenamenti · {(p.days||[]).length} giorni</p>
+                          <p style={{margin:0,fontSize:11,color:C.text4}}>{p.startedAt||p.createdAt||"—"}{p.endedAt?` → ${p.endedAt}`:""} · {cnt} allenamenti · {(p.days||[]).length} giorni</p>
                         </div>
                         <span style={{fontSize:16,color:selected?"#ef4444":C.text4}}>›</span>
                       </button>
@@ -780,14 +634,14 @@ function GymTracker(){
               <div style={{...S.card,borderLeft:`3px solid ${isViewingActive?"#10b981":"#f59e0b"}`,marginBottom:10}}>
                 <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:10}}>
                   <div>
-                    <p style={{margin:"0 0 3px",fontSize:8,letterSpacing:2,color:isViewingActive?"#10b981":"#f59e0b"}}>{isViewingActive?"SCHEDA ATTIVA":"SCHEDA ARCHIVIATA"}</p>
+                    <p style={{margin:"0 0 3px",fontSize:11,letterSpacing:0.6,color:isViewingActive?"#10b981":"#f59e0b"}}>{isViewingActive?"SCHEDA ATTIVA":"SCHEDA ARCHIVIATA"}</p>
                     <p style={{margin:"0 0 4px",fontSize:18,fontWeight:900,color:C.text}}>{viewedProgram.name}</p>
-                    <p style={{margin:0,fontSize:9,color:C.text3}}>{viewedProgramSessions.length} allenamenti salvati · {(viewedProgram.days||[]).length} giorni</p>
+                    <p style={{margin:0,fontSize:12,color:C.text3}}>{viewedProgramSessions.length} allenamenti salvati · {(viewedProgram.days||[]).length} giorni</p>
                   </div>
                   <div style={{display:"flex",flexDirection:"column",gap:6,alignItems:"flex-end"}}>
                     {isViewingActive
-                      ? <button style={{...S.btn("ghost"),padding:"7px 12px",fontSize:9}} onClick={()=>editProgram(viewedProgram.id)}>✏ MODIFICA</button>
-                      : <button style={{...S.btn("red"),padding:"7px 12px",fontSize:9,background:"#f59e0b"}} onClick={()=>activateProgram(viewedProgram.id)}>RENDI ATTIVA</button>}
+                      ? <button style={{...S.btn("ghost"),padding:"7px 12px",fontSize:12}} onClick={()=>editProgram(viewedProgram.id)}>✏ MODIFICA</button>
+                      : <button style={{...S.btn("red"),padding:"7px 12px",fontSize:12,background:"#f59e0b"}} onClick={()=>activateProgram(viewedProgram.id)}>RENDI ATTIVA</button>}
                   </div>
                 </div>
               </div>
@@ -803,25 +657,17 @@ function GymTracker(){
                     <div>
                       <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:5}}>
                         <div style={{width:10,height:10,borderRadius:"50%",background:dayCol,boxShadow:`0 0 8px ${dayCol}80`}}/>
-                        <p style={{margin:0,fontSize:16,letterSpacing:1,fontWeight:700,color:C.text}}>{day.name}</p>
-                        {daySessions.length>0&&<span style={{fontSize:8,color:C.text4,letterSpacing:1}}>{daySessions.length}×</span>}
+                        <p style={{margin:0,fontSize:16,letterSpacing:0.3,fontWeight:700,color:C.text}}>{day.name}</p>
+                        {daySessions.length>0&&<span style={{fontSize:11,color:C.text4,letterSpacing:0.3}}>{daySessions.length}×</span>}
                       </div>
                       <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>{muscles.map(m=><span key={m} style={S.tag(m)}>{m}</span>)}</div>
-                      {lastDS&&<p style={{margin:"4px 0 0",fontSize:8,color:C.text4}}>Ultima volta: {lastDS.date}</p>}
+                      {lastDS&&<p style={{margin:"4px 0 0",fontSize:11,color:C.text4}}>Ultima volta: {lastDS.date}</p>}
                     </div>
                     <div style={{display:"flex",flexDirection:"column",gap:6,alignItems:"flex-end"}}>
-                      {isViewingActive&&<button style={{...S.btn("red"),padding:"12px 16px",fontSize:12,background:dayCol,boxShadow:`0 4px 16px ${dayCol}60`,letterSpacing:2}} onClick={()=>startWorkout(di)}>▶ INIZIA</button>}
+                      {isViewingActive&&<button style={{...S.btn("red"),padding:"12px 16px",fontSize:12,background:dayCol,boxShadow:`0 4px 16px ${dayCol}60`,letterSpacing:0.6}} onClick={()=>startWorkout(di)}>▶ INIZIA</button>}
                       {isViewingActive&&lastDS&&(
-                        <button style={{...S.btn("ghost"),padding:"6px 10px",fontSize:9,letterSpacing:1}} onClick={()=>{
-                          // pre-compila con i pesi dell'ultima sessione di questo giorno
-                          const prefilled={};
-                          lastDS.exercises.forEach(e=>{prefilled[e.name]={weight:e.weight,reps:e.reps,sets:e.sets};});
-                          // poi sovrascrivi con suggerimenti progressione dove disponibili
-                          viewedProgram.days[di].exercises.forEach(ex=>{
-                            const sg=getSmartSuggestion(ex,sessions,viewedProgram.days[di].name);
-                            if(sg)prefilled[ex.name]={...prefilled[ex.name],weight:sg.nw,reps:sg.nr};
-                          });
-                          setLogData(prefilled);setActiveDay(di);setWorkoutStart(Date.now());setView("log");
+                        <button style={{...S.btn("ghost"),padding:"6px 10px",fontSize:12,letterSpacing:0.3}} onClick={()=>{
+                          setLogData(initLogForDay(viewedProgram.days[di],sessions));setActiveDay(di);setWorkoutStart(Date.now());setView("log");
                         }}>🔁 RIPETI</button>
                       )}
                     </div>
@@ -831,9 +677,9 @@ function GymTracker(){
                       const sg=getSmartSuggestion(ex,sessions,day.name);
                       return(
                         <div key={ei} style={{background:C.bg3,borderRadius:7,padding:"7px 9px",minWidth:92,borderLeft:`2px solid ${MUSCLE_COLORS[ex.muscle]||dayCol}44`}}>
-                          <p style={{margin:"0 0 1px",fontSize:10,color:C.text2}}>{ex.name}</p>
-                          <p style={{margin:"0 0 1px",fontSize:8,color:C.text4}}>{ex.sets}×{ex.minReps}–{ex.maxReps}</p>
-                          {isViewingActive&&sg?<p style={{margin:0,fontSize:12,color:dayCol,fontWeight:900}}>{sg.nw}kg×{sg.nr}</p>:<p style={{margin:0,fontSize:9,color:C.text4}}>{lastDS?"In archivio":"Prima volta"}</p>}
+                          <p style={{margin:"0 0 1px",fontSize:12,color:C.text2}}>{ex.name}</p>
+                          <p style={{margin:"0 0 1px",fontSize:11,color:C.text4}}>{ex.sets}×{ex.minReps}–{ex.maxReps}</p>
+                          {isViewingActive&&sg?<p style={{margin:0,fontSize:12,color:dayCol,fontWeight:900}}>{sg.nw}kg×{sg.nr}</p>:<p style={{margin:0,fontSize:12,color:C.text4}}>{lastDS?"In archivio":"Prima volta"}</p>}
                         </div>
                       );
                     })}
@@ -895,7 +741,7 @@ function SetupWizard({S,C,initial,onSave,onCancel}){
       <div style={S.card}>
         <label style={S.lbl}>Gruppo muscolare</label>
         <div style={{display:"flex",flexWrap:"wrap",gap:5,marginBottom:12}}>
-          {MUSCLE_GROUPS.map(m=><button key={m} onClick={()=>setMuscle(m)} style={{padding:"7px 11px",borderRadius:6,cursor:"pointer",fontSize:11,fontFamily:"inherit",border:`2px solid ${muscle===m?MUSCLE_COLORS[m]:C.border2}`,background:muscle===m?MUSCLE_COLORS[m]+"18":"transparent",color:muscle===m?MUSCLE_COLORS[m]:C.text3}}>{m}</button>)}
+          {MUSCLE_GROUPS.map(m=><button key={m} onClick={()=>setMuscle(m)} style={{padding:"7px 11px",borderRadius:6,cursor:"pointer",fontSize:13,fontFamily:"inherit",border:`2px solid ${muscle===m?MUSCLE_COLORS[m]:C.border2}`,background:muscle===m?MUSCLE_COLORS[m]+"18":"transparent",color:muscle===m?MUSCLE_COLORS[m]:C.text3}}>{m}</button>)}
         </div>
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr 1fr",gap:6,marginBottom:8}}>
           <div><label style={S.lbl}>Serie</label><input type="number" inputMode="numeric" min="1" max="10" style={S.inp} value={sets} onChange={e=>setSets(+e.target.value)}/></div>
@@ -909,15 +755,15 @@ function SetupWizard({S,C,initial,onSave,onCancel}){
         </div>
         <label style={S.lbl}>Cerca / Aggiungi</label>
         <input style={{...S.inp,marginBottom:8}} placeholder="Nome esercizio..." value={search} onChange={e=>setSearch(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&search.trim()){addEx(search.trim());setSearch("");}}}/>
-        {suggs.length>0&&<div style={{display:"flex",flexWrap:"wrap",gap:5,marginBottom:8}}>{suggs.slice(0,9).map(s=><button key={s} onClick={()=>{addEx(s);setSearch("");}} style={{padding:"7px 9px",borderRadius:6,border:`1px solid ${C.border}`,background:C.bg3,color:C.text2,cursor:"pointer",fontSize:11,fontFamily:"inherit"}}>+ {s}</button>)}</div>}
-        {search.trim()&&!(DEFAULT_EX[muscle]||[]).includes(search.trim())&&<button onClick={()=>{addEx(search.trim());setSearch("");}} style={{...S.btn("red"),fontSize:11,marginBottom:8}}>+ "{search.trim()}"</button>}
+        {suggs.length>0&&<div style={{display:"flex",flexWrap:"wrap",gap:5,marginBottom:8}}>{suggs.slice(0,9).map(s=><button key={s} onClick={()=>{addEx(s);setSearch("");}} style={{padding:"7px 9px",borderRadius:6,border:`1px solid ${C.border}`,background:C.bg3,color:C.text2,cursor:"pointer",fontSize:13,fontFamily:"inherit"}}>+ {s}</button>)}</div>}
+        {search.trim()&&!(DEFAULT_EX[muscle]||[]).includes(search.trim())&&<button onClick={()=>{addEx(search.trim());setSearch("");}} style={{...S.btn("red"),fontSize:13,marginBottom:8}}>+ "{search.trim()}"</button>}
       </div>
-      <p style={{fontSize:8,letterSpacing:2,color:C.text4,margin:"0 0 8px"}}>ESERCIZI ({tempEx.length})</p>
+      <p style={{fontSize:11,letterSpacing:0.6,color:C.text4,margin:"0 0 8px"}}>ESERCIZI ({tempEx.length})</p>
       {tempEx.map((ex,i)=>(
         <div key={i} style={{...S.card,display:"flex",alignItems:"center",justifyContent:"space-between",padding:"10px 14px"}}>
           <div style={{display:"flex",alignItems:"center",gap:8}}><span style={S.tag(ex.muscle)}>{ex.muscle}</span><span style={{fontSize:13,fontWeight:600,color:C.text}}>{ex.name}</span></div>
           <div style={{display:"flex",gap:4,alignItems:"center"}}>
-            <span style={{fontSize:9,color:C.text4}}>{ex.sets}×{ex.minReps}–{ex.maxReps}·+{ex.step||2.5}kg</span>
+            <span style={{fontSize:12,color:C.text4}}>{ex.sets}×{ex.minReps}–{ex.maxReps}·+{ex.step||2.5}kg</span>
             <div style={{display:"flex",flexDirection:"column",gap:1}}>
               <button onClick={()=>setTempEx(t=>{if(i===0)return t;const n=[...t];[n[i-1],n[i]]=[n[i],n[i-1]];return n;})} disabled={i===0} style={{background:"none",border:"none",color:i===0?C.text4:C.text2,cursor:i===0?"default":"pointer",fontSize:12,lineHeight:1,padding:"0 3px",fontFamily:"inherit"}}>▲</button>
               <button onClick={()=>setTempEx(t=>{if(i===t.length-1)return t;const n=[...t];[n[i],n[i+1]]=[n[i+1],n[i]];return n;})} disabled={i===tempEx.length-1} style={{background:"none",border:"none",color:i===tempEx.length-1?C.text4:C.text2,cursor:i===tempEx.length-1?"default":"pointer",fontSize:12,lineHeight:1,padding:"0 3px",fontFamily:"inherit"}}>▼</button>
@@ -926,13 +772,13 @@ function SetupWizard({S,C,initial,onSave,onCancel}){
           </div>
         </div>
       ))}
-      <button style={{...S.btn(tempEx.length?"red":"ghost"),width:"100%",padding:14,fontSize:13,letterSpacing:2,marginTop:4}} onClick={tempEx.length?saveDay:undefined} disabled={!tempEx.length}>✓ SALVA GIORNO</button>
+      <button style={{...S.btn(tempEx.length?"red":"ghost"),width:"100%",padding:14,fontSize:13,letterSpacing:0.6,marginTop:4}} onClick={tempEx.length?saveDay:undefined} disabled={!tempEx.length}>✓ SALVA GIORNO</button>
     </div>
   );
   return(
     <div>
       <h2 style={S.h2}>{initial?"MODIFICA SCHEDA":"CREA UNA SCHEDA"}</h2>
-      <p style={{fontSize:9,color:C.text3,margin:"0 0 12px"}}>Dai un nome alla scheda e aggiungi i giorni di allenamento.</p>
+      <p style={{fontSize:12,color:C.text3,margin:"0 0 12px"}}>Dai un nome alla scheda e aggiungi i giorni di allenamento.</p>
       <div style={{...S.card,border:`1px dashed ${C.border}`}}>
         <label style={S.lbl}>Nome scheda</label>
         <input style={S.inp} placeholder="Es. Massa primavera, Forza autunno..." value={programName} onChange={e=>setProgramName(e.target.value)}/>
@@ -941,7 +787,7 @@ function SetupWizard({S,C,initial,onSave,onCancel}){
         <div key={i} style={{...S.card,display:"flex",justifyContent:"space-between",alignItems:"center",borderLeft:`3px solid ${d.color||DAY_COLORS[i%DAY_COLORS.length]}`}}>
           <div><p style={{margin:"0 0 4px",fontSize:14,fontWeight:700,color:C.text}}>{d.name}</p><div style={{display:"flex",gap:5,flexWrap:"wrap"}}>{[...new Set(d.exercises.map(e=>e.muscle))].map(m=><span key={m} style={S.tag(m)}>{m}</span>)}</div></div>
           <div style={{display:"flex",gap:6}}>
-            <button style={{...S.btn("ghost"),padding:"7px 10px",fontSize:9}} onClick={()=>startEdit(i)}>✏</button>
+            <button style={{...S.btn("ghost"),padding:"7px 10px",fontSize:12}} onClick={()=>startEdit(i)}>✏</button>
             <button style={{background:"none",border:"none",color:C.text3,cursor:"pointer",fontSize:18,padding:"0 4px"}} onClick={()=>setDays(ds=>ds.filter((_,j)=>j!==i))}>✕</button>
           </div>
         </div>
@@ -954,7 +800,7 @@ function SetupWizard({S,C,initial,onSave,onCancel}){
           <button style={{...S.btn("red"),whiteSpace:"nowrap"}} onClick={startNew}>+</button>
         </div>
       </div>
-      <button style={{...S.btn(days.length?"red":"ghost"),width:"100%",padding:14,fontSize:13,letterSpacing:2,marginTop:4}} onClick={days.length?()=>onSave({...initial,name:programName.trim()||initial?.name||`Scheda ${todayISO()}`,days}):undefined} disabled={!days.length}>{initial?"💾 AGGIORNA SCHEDA":"🚀 CREA SCHEDA"}</button>
+      <button style={{...S.btn(days.length?"red":"ghost"),width:"100%",padding:14,fontSize:13,letterSpacing:0.6,marginTop:4}} onClick={days.length?()=>onSave({...initial,name:programName.trim()||initial?.name||`Scheda ${todayISO()}`,days}):undefined} disabled={!days.length}>{initial?"💾 AGGIORNA SCHEDA":"🚀 CREA SCHEDA"}</button>
       {onCancel&&<button style={{...S.btn("ghost"),width:"100%",padding:12,marginTop:8}} onClick={onCancel}>Annulla</button>}
     </div>
   );

@@ -15,20 +15,20 @@ function XPLevelCard({sessions,actEntries,C,S}){
         <div style={{width:48,height:48,borderRadius:14,background:`${lv.color}22`,border:`2px solid ${lv.color}`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:24,flexShrink:0}}>{lv.icon}</div>
         <div style={{flex:1,minWidth:0}}>
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline"}}>
-            <span style={{fontSize:16,fontWeight:900,color:lv.color,letterSpacing:2}}>{lv.name.toUpperCase()}</span>
-            <span style={{fontSize:10,color:C.text3,fontWeight:700}}>{xp.toLocaleString()} XP</span>
+            <span style={{fontSize:16,fontWeight:900,color:lv.color,letterSpacing:0.6}}>{lv.name.toUpperCase()}</span>
+            <span style={{fontSize:12,color:C.text3,fontWeight:700}}>{xp.toLocaleString()} XP</span>
           </div>
-          <div style={{fontSize:8,color:C.text4,letterSpacing:1,marginBottom:5}}>LIVELLO {lv.idx+1} / {LEVELS.length}</div>
+          <div style={{fontSize:11,color:C.text4,letterSpacing:0.3,marginBottom:5}}>LIVELLO {lv.idx+1} / {LEVELS.length}</div>
           <div style={{height:7,borderRadius:4,background:C.bg4,overflow:"hidden"}}>
             <div style={{height:"100%",width:`${pct*100}%`,background:`linear-gradient(90deg,${lv.color},${lv.color}cc)`,borderRadius:4,transition:"width 1s ease",boxShadow:`0 0 8px ${lv.color}80`}}/>
           </div>
-          {nextLv&&<div style={{fontSize:7,color:C.text4,marginTop:3}}>{xpToNext} XP al prossimo livello ({nextLv.icon} {nextLv.name})</div>}
+          {nextLv&&<div style={{fontSize:10,color:C.text4,marginTop:3}}>{xpToNext} XP al prossimo livello ({nextLv.icon} {nextLv.name})</div>}
         </div>
       </div>
       <div style={{display:"flex",gap:8}}>
         {[["Ultima sess.",`+${sessXP} XP`,"#10b981"],["Sessioni totali",sessions.length,C.text],["XP Totali",xp.toLocaleString(),lv.color]].map(([l,v,col])=>(
           <div key={l} style={{flex:1,background:C.bg4,borderRadius:8,padding:"6px 8px",textAlign:"center"}}>
-            <p style={{margin:"0 0 1px",fontSize:7,color:C.text4,letterSpacing:1}}>{l}</p>
+            <p style={{margin:"0 0 1px",fontSize:10,color:C.text4,letterSpacing:0.3}}>{l}</p>
             <p style={{margin:0,fontSize:12,fontWeight:900,color:col}}>{v}</p>
           </div>
         ))}
@@ -47,8 +47,8 @@ function BadgeWall({sessions,records,actEntries,C,S}){
   return(
     <div style={S.card}>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10}}>
-        <p style={{margin:0,fontSize:9,letterSpacing:2,color:C.text3}}>🏅 ACHIEVEMENT ({unlocked.length}/{BADGES.length})</p>
-        <button onClick={()=>setShowAll(v=>!v)} style={{background:"none",border:"none",color:C.text4,fontSize:9,cursor:"pointer",fontFamily:"inherit"}}>{showAll?"meno ▲":"tutti ▼"}</button>
+        <p style={{margin:0,fontSize:12,letterSpacing:0.6,color:C.text3}}>🏅 ACHIEVEMENT ({unlocked.length}/{BADGES.length})</p>
+        <button onClick={()=>setShowAll(v=>!v)} style={{background:"none",border:"none",color:C.text4,fontSize:12,cursor:"pointer",fontFamily:"inherit"}}>{showAll?"meno ▲":"tutti ▼"}</button>
       </div>
       <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:7}}>
         {list.map(b=>{
@@ -56,7 +56,7 @@ function BadgeWall({sessions,records,actEntries,C,S}){
           return(
             <div key={b.id} title={b.desc} style={{display:"flex",flexDirection:"column",alignItems:"center",gap:3,padding:"8px 4px",borderRadius:10,background:on?`${C.bg3}`:"transparent",border:`1px solid ${on?C.border2:C.border}`,opacity:on?1:0.3,transition:"all 0.2s",cursor:"default"}}>
               <span style={{fontSize:22,filter:on?"none":"grayscale(1)",lineHeight:1}}>{b.icon}</span>
-              <span style={{fontSize:7,color:on?C.text:C.text4,textAlign:"center",lineHeight:1.2,fontWeight:on?700:400}}>{b.name}</span>
+              <span style={{fontSize:10,color:on?C.text:C.text4,textAlign:"center",lineHeight:1.2,fontWeight:on?700:400}}>{b.name}</span>
               {on&&<span style={{width:6,height:6,borderRadius:"50%",background:"#10b981",display:"block"}}/>}
             </div>
           );
@@ -69,10 +69,10 @@ function BadgeWall({sessions,records,actEntries,C,S}){
 // ══════════════════════════════════════════════
 // ── 1RM TREND CHART ──
 // ══════════════════════════════════════════════
-function ORMChart({exName,sessions,goal,C}){
-  const raw=get1RMHistory(exName,sessions).slice(-12);
+function ORMChart({exName,sessions,goal,goalLabel,C}){
+  const raw=get1RMHistory(exName,sessions).slice(-20);
   if(raw.length<2)return null;
-  const W=300,H=72,PX=38,PY=10;
+  const W=300,H=110,PX=38,PY=12;
   const vals=raw.map(d=>d.orm);
   const maxV=Math.max(...vals,...(goal?[goal]:[]))||1;
   const minV=Math.min(...vals);
@@ -86,8 +86,8 @@ function ORMChart({exName,sessions,goal,C}){
   return(
     <div style={{marginTop:10}}>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:2}}>
-        <p style={{margin:0,fontSize:8,letterSpacing:2,color:"#8b5cf6"}}>1RM STIMATO NEL TEMPO</p>
-        <span style={{fontSize:10,fontWeight:900,color:"#8b5cf6"}}>{pts[pts.length-1].orm}kg</span>
+        <p style={{margin:0,fontSize:11,letterSpacing:0.6,color:"#8b5cf6"}}>1RM STIMATO NEL TEMPO</p>
+        <span style={{fontSize:12,fontWeight:900,color:"#8b5cf6"}}>{pts[pts.length-1].orm}kg</span>
       </div>
       <svg width="100%" viewBox={`0 0 ${W} ${H+18}`} style={{overflow:"visible",display:"block",margin:"4px 0"}}>
         <defs>
@@ -100,15 +100,15 @@ function ORMChart({exName,sessions,goal,C}){
         <path d={lD} fill="none" stroke="#8b5cf6" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round"/>
         {gY!=null&&<>
           <line x1={PX} y1={gY} x2={W-PX} y2={gY} stroke="#f59e0b" strokeWidth={1.5} strokeDasharray="5 4"/>
-          <text x={W-PX+4} y={gY+4} fill="#f59e0b" fontSize={7}>🎯{goal}</text>
+          <text x={W-PX+4} y={gY+4} fill="#f59e0b" fontSize={10}>🎯{goalLabel||goal}</text>
         </>}
         {pts.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r={4} fill="#8b5cf6" stroke={C.bg2} strokeWidth={2}/>)}
-        <text x={pts[0].x} y={H+17} fill={C.text3} fontSize={8} textAnchor="middle">{raw[0].date.slice(5)}</text>
-        <text x={pts[pts.length-1].x} y={H+17} fill={C.text3} fontSize={8} textAnchor="middle">{raw[raw.length-1].date.slice(5)}</text>
-        <text x={2} y={PY+4} fill={C.text3} fontSize={8}>{maxV}kg</text>
-        <text x={2} y={H-PY+4} fill={C.text3} fontSize={8}>{minV}kg</text>
+        <text x={pts[0].x} y={H+17} fill={C.text3} fontSize={10} textAnchor="middle">{raw[0].date.slice(5)}</text>
+        <text x={pts[pts.length-1].x} y={H+17} fill={C.text3} fontSize={10} textAnchor="middle">{raw[raw.length-1].date.slice(5)}</text>
+        <text x={2} y={PY+4} fill={C.text3} fontSize={10}>{maxV}kg</text>
+        <text x={2} y={H-PY+4} fill={C.text3} fontSize={10}>{minV}kg</text>
       </svg>
-      {pred&&goal&&<p style={{margin:"4px 0 0",fontSize:9,color:"#10b981"}}>📈 Al ritmo attuale raggiungerai {goal}kg in ~{pred} {pred===1?"settimana":"settimane"}</p>}
+      {pred&&goal&&<p style={{margin:"4px 0 0",fontSize:12,color:"#10b981"}}>📈 Al ritmo attuale raggiungerai {goal}kg in ~{pred} {pred===1?"settimana":"settimane"}</p>}
     </div>
   );
 }
@@ -125,12 +125,12 @@ function MuscleVolumeMatrix({sessions,C}){
   const maxVal=Math.max(...allVals)||1;
   return(
     <div>
-      <p style={{fontSize:9,letterSpacing:2,color:C.text3,margin:"0 0 10px"}}>VOLUME PER MUSCOLO × SETTIMANA</p>
+      <p style={{fontSize:12,letterSpacing:0.6,color:C.text3,margin:"0 0 10px"}}>VOLUME PER MUSCOLO × SETTIMANA</p>
       <div style={{overflowX:"auto"}}>
         <div style={{minWidth:280}}>
           {muscles.map(m=>(
             <div key={m} style={{display:"flex",alignItems:"center",gap:4,marginBottom:4}}>
-              <span style={{fontSize:8,color:MUSCLE_COLORS[m],minWidth:58,letterSpacing:0.5,flexShrink:0}}>{m}</span>
+              <span style={{fontSize:11,color:MUSCLE_COLORS[m],minWidth:58,letterSpacing:0.3,flexShrink:0}}>{m}</span>
               <div style={{display:"flex",gap:2,flex:1}}>
                 {weekData.map(([wk,v])=>{
                   const vol=v[m]||0;
@@ -165,7 +165,7 @@ function MuscleVolumeMatrix({sessions,C}){
 // ══════════════════════════════════════════════
 function Sparkline({exName,sessions,goal,C}){
   const raw=sessions.flatMap(s=>s.exercises.filter(e=>e.name===exName&&e.weight>0).map(e=>({weight:e.weight,reps:e.reps,score:e.score,date:s.date}))).slice(-16);
-  if(raw.length<2)return<p style={{fontSize:9,color:C.text3,margin:"10px 0 0",textAlign:"center"}}>Almeno 2 sessioni per il grafico</p>;
+  if(raw.length<2)return<p style={{fontSize:12,color:C.text3,margin:"10px 0 0",textAlign:"center"}}>Almeno 2 sessioni per il grafico</p>;
   const W=300,H=70,PX=34,PY=10;
   const allW=[...raw.map(d=>d.weight),goal].filter(Boolean);
   const maxW=Math.max(...allW),minW=Math.min(...raw.map(d=>d.weight)),span=maxW-minW||1;
@@ -207,13 +207,13 @@ function VolumeChart({sessions,C}){
   const maxV=Math.max(...vols.map(v=>v.vol))||1;
   return(
     <div>
-      <p style={{fontSize:9,letterSpacing:2,color:C.text3,margin:"0 0 10px"}}>VOLUME ULTIME SESSIONI</p>
+      <p style={{fontSize:12,letterSpacing:0.6,color:C.text3,margin:"0 0 10px"}}>VOLUME ULTIME SESSIONI</p>
       <div style={{display:"flex",gap:3,alignItems:"flex-end",height:72}}>
         {vols.map((v,i)=>{const last=i===vols.length-1;return(
           <div key={i} style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",gap:2}}>
             <span style={{fontSize:last?9:7,color:last?"#ef4444":C.text3,fontWeight:last?700:400,lineHeight:1,whiteSpace:"nowrap"}}>{v.vol>=1000?`${(v.vol/1000).toFixed(1)}t`:`${v.vol}kg`}</span>
             <div style={{width:"100%",background:last?"#ef4444":"#ef444455",borderRadius:"3px 3px 0 0",height:`${Math.max((v.vol/maxV)*50,3)}px`}}/>
-            <span style={{fontSize:7,color:C.text3,lineHeight:1,whiteSpace:"nowrap"}}>{v.date}</span>
+            <span style={{fontSize:10,color:C.text3,lineHeight:1,whiteSpace:"nowrap"}}>{v.date}</span>
           </div>
         );})}
       </div>
@@ -230,10 +230,10 @@ function MuscleChart({sessions,C}){
   if(!sorted.length)return null;
   return(
     <div>
-      <p style={{fontSize:9,letterSpacing:2,color:C.text3,margin:"0 0 10px"}}>FREQUENZA MUSCOLARE</p>
+      <p style={{fontSize:12,letterSpacing:0.6,color:C.text3,margin:"0 0 10px"}}>FREQUENZA MUSCOLARE</p>
       {sorted.map(m=>(
         <div key={m} style={{marginBottom:7}}>
-          <div style={{display:"flex",justifyContent:"space-between",marginBottom:2}}><span style={{fontSize:10,color:MUSCLE_COLORS[m]}}>{m}</span><span style={{fontSize:9,color:C.text3}}>{counts[m]}</span></div>
+          <div style={{display:"flex",justifyContent:"space-between",marginBottom:2}}><span style={{fontSize:12,color:MUSCLE_COLORS[m]}}>{m}</span><span style={{fontSize:12,color:C.text3}}>{counts[m]}</span></div>
           <div style={{height:5,borderRadius:3,background:C.bg4}}><div style={{height:"100%",width:`${(counts[m]/max)*100}%`,background:MUSCLE_COLORS[m],borderRadius:3,transition:"width 0.5s"}}/></div>
         </div>
       ))}
@@ -267,13 +267,13 @@ function HeatmapChart({sessions,actEntries,C}){
   const sz=11,gap=2;
   return(
     <div>
-      <p style={{fontSize:9,letterSpacing:2,color:C.text3,margin:"0 0 8px"}}>HEATMAP ANNO</p>
+      <p style={{fontSize:12,letterSpacing:0.6,color:C.text3,margin:"0 0 8px"}}>HEATMAP ANNO</p>
       <div style={{overflowX:"auto",paddingBottom:4}}>
         <div style={{position:"relative",display:"inline-block"}}>
           {/* month labels */}
           <div style={{display:"flex",marginBottom:3,position:"relative",height:10}}>
             {months.map((m,i)=>(
-              <span key={i} style={{position:"absolute",left:(weeks.length-1-m.wi)*(sz+gap),fontSize:7,color:C.text3,lineHeight:1}}>{m.label}</span>
+              <span key={i} style={{position:"absolute",left:(weeks.length-1-m.wi)*(sz+gap),fontSize:10,color:C.text3,lineHeight:1}}>{m.label}</span>
             ))}
           </div>
           <div style={{display:"flex",flexDirection:"row-reverse",gap:gap}}>
@@ -297,12 +297,12 @@ function HeatmapChart({sessions,actEntries,C}){
         </div>
       </div>
       <div style={{display:"flex",gap:8,alignItems:"center",marginTop:6,flexWrap:"wrap"}}>
-        <span style={{fontSize:7,color:C.text3}}>0</span>
+        <span style={{fontSize:10,color:C.text3}}>0</span>
         {[0.1,0.35,0.6,0.85].map((a,i)=><div key={i} style={{width:8,height:8,borderRadius:2,background:`rgba(239,68,68,${a})`}}/>)}
-        <span style={{fontSize:7,color:C.text3}}>gym</span>
+        <span style={{fontSize:10,color:C.text3}}>gym</span>
         <div style={{width:8,height:8,borderRadius:2,background:"rgba(16,185,129,0.4)"}}/>
-        <span style={{fontSize:7,color:C.text3}}>attività</span>
-        <span style={{fontSize:7,color:C.text3,marginLeft:"auto"}}>{sessions.length} sessioni · {Object.keys(actMap).length} gg att.</span>
+        <span style={{fontSize:10,color:C.text3}}>attività</span>
+        <span style={{fontSize:10,color:C.text3,marginLeft:"auto"}}>{sessions.length} sessioni · {Object.keys(actMap).length} gg att.</span>
       </div>
     </div>
   );
@@ -325,7 +325,7 @@ function RadarChart({sessions,C}){
   const polyData=datapts.map(p=>p.join(",")).join(" ");
   return(
     <div>
-      <p style={{fontSize:9,letterSpacing:2,color:C.text3,margin:"0 0 4px"}}>BILANCIAMENTO MUSCOLARE — 4 SETTIMANE</p>
+      <p style={{fontSize:12,letterSpacing:0.6,color:C.text3,margin:"0 0 4px"}}>BILANCIAMENTO MUSCOLARE — 4 SETTIMANE</p>
       <svg width="100%" viewBox="0 0 240 230" style={{display:"block"}}>
         {/* grid rings */}
         {[0.25,0.5,0.75,1].map(f=>(
@@ -371,25 +371,25 @@ function PRHallOfFame({sessions,program,C,S}){
   return(
     <div style={S.card}>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",cursor:"pointer"}} onClick={()=>setOpen(o=>!o)}>
-        <p style={{margin:0,fontSize:9,letterSpacing:2,color:C.text3}}>🏆 HALL OF FAME — {allEntries.length} RECORD</p>
+        <p style={{margin:0,fontSize:12,letterSpacing:0.6,color:C.text3}}>🏆 HALL OF FAME — {allEntries.length} RECORD</p>
         <span style={{fontSize:16,color:C.text3,transition:"transform 0.2s",display:"inline-block",transform:open?"rotate(180deg)":"none"}}>⌄</span>
       </div>
       {open&&(
         <div className="fade-up" style={{marginTop:12}}>
           {MUSCLE_GROUPS.filter(m=>byMuscle[m]).map(m=>(
             <div key={m} style={{marginBottom:12}}>
-              <p style={{margin:"0 0 6px",fontSize:8,letterSpacing:2,color:MUSCLE_COLORS[m]||C.text3}}>{m.toUpperCase()}</p>
+              <p style={{margin:"0 0 6px",fontSize:11,letterSpacing:0.6,color:MUSCLE_COLORS[m]||C.text3}}>{m.toUpperCase()}</p>
               {byMuscle[m].sort((a,b)=>b.rec.weight-a.rec.weight).map(({name,rec})=>{
                 const rm=oneRM(rec.weight,rec.reps);
                 return(
                   <div key={name} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"6px 8px",marginBottom:4,background:C.bg3,borderRadius:8,borderLeft:`2px solid ${MUSCLE_COLORS[m]||"#ef4444"}`}}>
                     <div>
-                      <p style={{margin:0,fontSize:11,fontWeight:700,color:C.text}}>{name}</p>
-                      <p style={{margin:0,fontSize:8,color:C.text3}}>{rec.date}</p>
+                      <p style={{margin:0,fontSize:13,fontWeight:700,color:C.text}}>{name}</p>
+                      <p style={{margin:0,fontSize:11,color:C.text3}}>{rec.date}</p>
                     </div>
                     <div style={{textAlign:"right"}}>
-                      <p style={{margin:0,fontSize:14,fontWeight:900,color:"#f59e0b"}}>{rec.weight}kg <span style={{fontSize:10,fontWeight:400}}>×{rec.reps}</span></p>
-                      <p style={{margin:0,fontSize:8,color:C.text3}}>1RM stimato: <span style={{color:"#ef4444",fontWeight:700}}>{rm}kg</span></p>
+                      <p style={{margin:0,fontSize:14,fontWeight:900,color:"#f59e0b"}}>{rec.weight}kg <span style={{fontSize:12,fontWeight:400}}>×{rec.reps}</span></p>
+                      <p style={{margin:0,fontSize:11,color:C.text3}}>1RM stimato: <span style={{color:"#ef4444",fontWeight:700}}>{rm}kg</span></p>
                     </div>
                   </div>
                 );
@@ -419,7 +419,7 @@ function DayScoreCard({date,sessions,nutrEntries,tdeeEntries,bwEntries,actEntrie
   ].filter(x=>x.show);
   return(
     <div style={{...S.card,marginBottom:10}}>
-      <p style={{margin:"0 0 10px",fontSize:8,letterSpacing:2,color:C.text3}}>📊 SCORE GIORNATA — {date}</p>
+      <p style={{margin:"0 0 10px",fontSize:11,letterSpacing:0.6,color:C.text3}}>📊 SCORE GIORNATA — {date}</p>
       <div style={{display:"grid",gridTemplateColumns:`repeat(${items.length},1fr)`,gap:8}}>
         {items.map(({label,score})=>{
           const col=scoreColor(score);
@@ -437,8 +437,8 @@ function DayScoreCard({date,sessions,nutrEntries,tdeeEntries,bwEntries,actEntrie
                   <span style={{fontSize:15,fontWeight:900,color:col}}>{score}</span>
                 </div>
               </div>
-              <p style={{margin:"0 0 1px",fontSize:7,letterSpacing:1,color:C.text3}}>{label}</p>
-              <p style={{margin:0,fontSize:9,fontWeight:700,color:col}}>{scoreLabel(score)}</p>
+              <p style={{margin:"0 0 1px",fontSize:10,letterSpacing:0.3,color:C.text3}}>{label}</p>
+              <p style={{margin:0,fontSize:12,fontWeight:700,color:col}}>{scoreLabel(score)}</p>
             </div>
           );
         })}
@@ -446,13 +446,13 @@ function DayScoreCard({date,sessions,nutrEntries,tdeeEntries,bwEntries,actEntrie
       {/* Check-in benessere se presente */}
       {lastSess?.checkin&&(
         <div style={{marginTop:10,paddingTop:10,borderTop:`1px solid ${C.border}`}}>
-          <p style={{margin:"0 0 6px",fontSize:8,letterSpacing:1,color:C.text3}}>BENESSERE PRE-ALLENAMENTO</p>
+          <p style={{margin:"0 0 6px",fontSize:11,letterSpacing:0.3,color:C.text3}}>BENESSERE PRE-ALLENAMENTO</p>
           <div style={{display:"flex",gap:10}}>
             {[["😴",lastSess.checkin.sonno,"Sonno"],["⚡",lastSess.checkin.energia,"Energia"],["🧠",lastSess.checkin.stress,"Stress"]].map(([icon,val,lbl])=>(
               <div key={lbl} style={{flex:1,textAlign:"center",background:C.bg3,borderRadius:8,padding:"6px 4px"}}>
                 <p style={{margin:"0 0 2px",fontSize:12,lineHeight:1}}>{icon}</p>
                 <p style={{margin:"0 0 1px",fontSize:14,fontWeight:900,color:scoreColor(val*20)}}>{val}</p>
-                <p style={{margin:0,fontSize:7,color:C.text4}}>{lbl}</p>
+                <p style={{margin:0,fontSize:10,color:C.text4}}>{lbl}</p>
               </div>
             ))}
           </div>
@@ -518,19 +518,19 @@ function DailyShareCard({date,sessions,nutrEntries,tdeeEntries,bwEntries,actEntr
   return(
     <div style={{...S.card,marginBottom:10,borderLeft:"3px solid #10b981",background:`linear-gradient(135deg,${C.bg2},${C.bg3})`}}>
       <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,marginBottom:10}}>
-        <p style={{margin:0,fontSize:8,letterSpacing:2,color:C.text3}}>📤 CONDIVIDI GIORNATA — {stats.date}</p>
-        {status&&<span style={{fontSize:9,fontWeight:800,color:status==="Non riuscito"?"#ef4444":"#10b981",whiteSpace:"nowrap"}}>{status}</span>}
+        <p style={{margin:0,fontSize:11,letterSpacing:0.6,color:C.text3}}>📤 CONDIVIDI GIORNATA — {stats.date}</p>
+        {status&&<span style={{fontSize:12,fontWeight:800,color:status==="Non riuscito"?"#ef4444":"#10b981",whiteSpace:"nowrap"}}>{status}</span>}
       </div>
       <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:7,marginBottom:10}}>
         {[["🏋",workoutValue,workoutSub,"#ef4444"],["🔥",outValue,outSub,"#f97316"],["🍞",carbValue,carbSub,"#f59e0b"]].map(([icon,value,sub,col])=>(
           <div key={icon} style={{background:col+"14",border:`1px solid ${col}33`,borderRadius:8,padding:"8px 6px",minWidth:0}}>
             <p style={{margin:"0 0 4px",fontSize:13,lineHeight:1}}>{icon}</p>
             <p style={{margin:"0 0 2px",fontSize:12,fontWeight:900,color:col,lineHeight:1.15,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{value}</p>
-            <p style={{margin:0,fontSize:7,color:C.text4,lineHeight:1.2,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{sub}</p>
+            <p style={{margin:0,fontSize:10,color:C.text4,lineHeight:1.2,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{sub}</p>
           </div>
         ))}
       </div>
-      <button onClick={handleShare} style={{...S.btn("red"),width:"100%",padding:"11px 12px",fontSize:11}}>📤 CONDIVIDI</button>
+      <button onClick={handleShare} style={{...S.btn("red"),width:"100%",padding:"11px 12px",fontSize:13}}>📤 CONDIVIDI</button>
     </div>
   );
 }
@@ -549,19 +549,19 @@ function TodaySnapshot({sessions,nutrEntries,tdeeEntries,actEntries,program,C,S}
   if(!kcalIn&&!kcalOut&&!alreadyTrained&&!suggDay)return null;
   return(
     <div style={{...S.card,padding:"10px 14px",background:`linear-gradient(135deg,${C.bg2},${C.bg3})`,borderLeft:"3px solid #ef4444",marginBottom:10}}>
-      <p style={{margin:"0 0 8px",fontSize:8,letterSpacing:2,color:C.text3}}>OGGI — {today}</p>
+      <p style={{margin:"0 0 8px",fontSize:11,letterSpacing:0.6,color:C.text3}}>OGGI — {today}</p>
       <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center"}}>
         {alreadyTrained&&(
           <div style={{display:"flex",alignItems:"center",gap:5,background:"#10b98120",borderRadius:7,padding:"5px 10px"}}>
             <span style={{fontSize:14}}>✅</span>
-            <span style={{fontSize:10,fontWeight:700,color:"#10b981"}}>Allenato! {todaySess[0].dayName}</span>
+            <span style={{fontSize:12,fontWeight:700,color:"#10b981"}}>Allenato! {todaySess[0].dayName}</span>
           </div>
         )}
         {balance!==null&&(
           <div style={{display:"flex",alignItems:"center",gap:5,background:balance>0?"#f59e0b18":"#10b98120",borderRadius:7,padding:"5px 10px"}}>
             <span style={{fontSize:13}}>{balance>0?"📈":"📉"}</span>
             <div>
-              <p style={{margin:0,fontSize:8,color:C.text3}}>{balance>0?"SURPLUS":"DEFICIT"}</p>
+              <p style={{margin:0,fontSize:11,color:C.text3}}>{balance>0?"SURPLUS":"DEFICIT"}</p>
               <p style={{margin:0,fontSize:12,fontWeight:900,color:balance>0?"#f59e0b":"#10b981"}}>{balance>0?"+":""}{balance} kcal</p>
             </div>
           </div>
@@ -570,7 +570,7 @@ function TodaySnapshot({sessions,nutrEntries,tdeeEntries,actEntries,program,C,S}
           <div style={{display:"flex",alignItems:"center",gap:5,background:"#f9731620",borderRadius:7,padding:"5px 10px"}}>
             <span style={{fontSize:13}}>🍽</span>
             <div>
-              <p style={{margin:0,fontSize:8,color:C.text3}}>MANGIATO</p>
+              <p style={{margin:0,fontSize:11,color:C.text3}}>MANGIATO</p>
               <p style={{margin:0,fontSize:12,fontWeight:900,color:"#f97316"}}>{kcalIn} kcal</p>
             </div>
           </div>
@@ -579,8 +579,8 @@ function TodaySnapshot({sessions,nutrEntries,tdeeEntries,actEntries,program,C,S}
           <div style={{display:"flex",alignItems:"center",gap:5,background:"#3b82f620",borderRadius:7,padding:"5px 10px"}}>
             <span style={{fontSize:13}}>💪</span>
             <div>
-              <p style={{margin:0,fontSize:8,color:C.text3}}>OGGI È PREVISTO</p>
-              <p style={{margin:0,fontSize:11,fontWeight:700,color:"#3b82f6"}}>{suggDay.name}</p>
+              <p style={{margin:0,fontSize:11,color:C.text3}}>OGGI È PREVISTO</p>
+              <p style={{margin:0,fontSize:13,fontWeight:700,color:"#3b82f6"}}>{suggDay.name}</p>
             </div>
           </div>
         )}
@@ -604,8 +604,8 @@ function ConsistencyBar({sessions,C}){
   return(
     <div>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
-        <p style={{margin:0,fontSize:9,letterSpacing:2,color:C.text3}}>CONSISTENZA (8 SETTIMANE)</p>
-        <span style={{fontSize:9,color:onTarget>=6?"#10b981":onTarget>=4?"#f59e0b":"#ef4444",fontWeight:700}}>{onTarget}/8 ≥{goal}×</span>
+        <p style={{margin:0,fontSize:12,letterSpacing:0.6,color:C.text3}}>CONSISTENZA (8 SETTIMANE)</p>
+        <span style={{fontSize:12,color:onTarget>=6?"#10b981":onTarget>=4?"#f59e0b":"#ef4444",fontWeight:700}}>{onTarget}/8 ≥{goal}×</span>
       </div>
       <div style={{display:"flex",gap:3,alignItems:"flex-end"}}>
         {weeks.map((w,i)=>{
@@ -614,7 +614,7 @@ function ConsistencyBar({sessions,C}){
           const isThis=i===weeks.length-1;
           return(
             <div key={i} style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",gap:3}}>
-              <span style={{fontSize:8,color:isThis?"#ef4444":C.text3,fontWeight:isThis?700:400}}>{w.cnt||""}</span>
+              <span style={{fontSize:11,color:isThis?"#ef4444":C.text3,fontWeight:isThis?700:400}}>{w.cnt||""}</span>
               <div style={{width:"100%",height:h,background:col,borderRadius:3,transition:"height 0.4s"}}/>
               <span style={{fontSize:6,color:C.text4,whiteSpace:"nowrap"}}>{w.label}</span>
             </div>
@@ -624,7 +624,7 @@ function ConsistencyBar({sessions,C}){
       <div style={{marginTop:8,height:4,borderRadius:2,background:C.bg4,overflow:"hidden"}}>
         <div style={{height:"100%",width:`${(onTarget/8)*100}%`,background:onTarget>=6?"#10b981":onTarget>=4?"#f59e0b":"#ef4444",borderRadius:2,transition:"width 0.6s"}}/>
       </div>
-      <p style={{margin:"5px 0 0",fontSize:8,color:C.text3}}>{Math.round(onTarget/8*100)}% delle settimane con obiettivo raggiunto ({goal}+ sessioni)</p>
+      <p style={{margin:"5px 0 0",fontSize:11,color:C.text3}}>{Math.round(onTarget/8*100)}% delle settimane con obiettivo raggiunto ({goal}+ sessioni)</p>
     </div>
   );
 }
