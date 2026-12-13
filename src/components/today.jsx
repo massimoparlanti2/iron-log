@@ -202,7 +202,7 @@ function TodayScreen({C,S,plan,program,sessions,nutrEntries,setNutrEntries,tdeeE
           <Bar value={pp.done} max={pp.total} color={phaseCol} C={C} h={6}/>
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:8,marginTop:7}}>
             <p style={{margin:0,fontSize:10,color:C.text2,lineHeight:1.4}}>{pp.phase.note}</p>
-            <button onClick={()=>setEditPlan(true)} style={{background:"none",border:`1px solid ${C.border2}`,borderRadius:7,color:C.text3,fontSize:9,padding:"4px 8px",cursor:"pointer",fontFamily:"inherit",whiteSpace:"nowrap"}}>⚙ Piano</button>
+            <button onClick={()=>setEditPlan(true)} style={{background:"none",border:`1px solid ${C.border2}`,borderRadius:7,color:C.text3,fontSize:9,padding:"4px 8px",cursor:"pointer",fontFamily:"inherit",whiteSpace:"nowrap"}}>⚙ Modifica piano</button>
           </div>
           {windows.length>0&&(
             <div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:7}}>
@@ -212,7 +212,7 @@ function TodayScreen({C,S,plan,program,sessions,nutrEntries,setNutrEntries,tdeeE
         </div>
       ):(
         <div style={{...S.card,borderLeft:`3px solid ${C.border2}`}}>
-          <button onClick={()=>setEditPlan(true)} style={{float:"right",background:"none",border:`1px solid ${C.border2}`,borderRadius:7,color:C.text3,fontSize:9,padding:"4px 8px",cursor:"pointer",fontFamily:"inherit"}}>⚙ Piano</button>
+          <button onClick={()=>setEditPlan(true)} style={{float:"right",background:"none",border:`1px solid ${C.border2}`,borderRadius:7,color:C.text3,fontSize:9,padding:"4px 8px",cursor:"pointer",fontFamily:"inherit"}}>⚙ Modifica piano</button>
           <p style={{margin:0,fontSize:11,color:C.text2}}>{date<plan.phases[0].start?`Il piano parte il ${fmtDateIT(plan.phases[0].start)}.`:`Piano concluso il ${fmtDateIT(plan.goalDate)}. Confronta i risultati con la partenza.`}</p>
         </div>
       )}
